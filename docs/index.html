@@ -90,6 +90,11 @@
   .coords{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
   .coords label{font-size:12.5px;color:var(--muted);display:block} .coords input{width:100%}
   #log{max-height:160px;overflow:auto;font-size:13px;color:var(--muted);line-height:1.6}
+  #slimNote{display:none}
+  body.slim .grid{grid-template-columns:minmax(0,520px)}
+  body.slim .grid > section{display:none}
+  body.slim #slimNote{display:block}
+  body.slim .steps{display:none}
   .mini{padding:10px;border:0;border-radius:0;box-shadow:none}
   .mini h2{font-size:14px}
   .mini .tiles{gap:6px;margin:4px 0 6px}
@@ -227,6 +232,11 @@
         </div>
       </div>
 
+      <div class="card" id="slimNote">
+        <h2>작은 창에서 기록 중입니다</h2>
+        <div class="muted">게임 화면 위에 떠 있는 작은 창을 보세요. 이 탭은 <b>닫지 마세요</b>. 다른 탭이나 다른 창을 보고 있어도 계속 읽습니다.</div>
+        <div class="bar"><button id="btnUnmini">설정 다시 열기</button></div>
+      </div>
       <div class="card">
         <h2>내 데이터</h2>
         <div class="bar" style="margin-top:0">
@@ -617,8 +627,8 @@ function updateGuide(){
   }
   setStep(3);
   setBanner("ok", `잘 읽고 있어요. 지금 ${tracker.cur.length||lastReading.cells.length}판이 보입니다. 이제 이 창을 그대로 두면 자동으로 기록됩니다.`,
-            pipWin?"":'<button class="small" id="bannerPip">작은 창으로 띄우기</button>');
-  const bp=$("bannerPip"); if(bp) bp.onclick=openPip;
+            pipWin?"":'<button class="small primary" id="bannerPip">설정 끝 · 작은 창으로 전환</button>');
+  const bp=$("bannerPip"); if(bp) bp.onclick=goMini;
   ps.className="tag ok"; ps.textContent="기록 중";
 }
 
@@ -694,12 +704,14 @@ async function openPip(){
     const cs=getComputedStyle(document.body);
     pipWin.document.body.style.cssText=`margin:0;padding:8px;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
     const host=$("pipHost"), panel=$("panel"); panel.classList.add("mini"); pipWin.document.body.append(panel);
-    pipWin.addEventListener("pagehide", ()=>{ panel.classList.remove("mini"); host.append(panel); pipWin=null; render(); });
+    pipWin.addEventListener("pagehide", ()=>{ panel.classList.remove("mini"); host.append(panel); pipWin=null; document.body.classList.remove("slim"); render(); });
     toast("작은 창이 열렸어요. 원하는 곳으로 옮기고 크기를 줄여 쓰세요. 이 탭은 닫지 마세요.");
     render();
   }catch(e){ toast("작은 창을 열지 못했어요: "+e.message); }
 }
-$("btnPip").addEventListener("click", openPip);
+async function goMini(){ await openPip(); if(pipWin) document.body.classList.add("slim"); }
+$("btnPip").addEventListener("click", goMini);
+$("btnUnmini").addEventListener("click", ()=>{ if(pipWin) pipWin.close(); document.body.classList.remove("slim"); render(); });
 
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
 async function exportCsv(){
