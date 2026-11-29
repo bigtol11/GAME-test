@@ -82,3 +82,18 @@ def test_analysis_fair_vs_biased():
     biased = gen_sets(600, seed=12, bias={"PPP": (0.30, 0.60, 0.10)})
     h = A.holdout_validation(biased, 3)
     assert h["significant_in_train"] >= 1 and h["replicated_p<0.05"] >= 1
+
+
+def test_predict_prefix_behaviour():
+    sets = gen_sets(400, seed=21)
+    assert "관찰" in A.predict_prefix("PBP", sets)["verdict"]
+    r = A.predict_prefix(sets[0][:6], sets)
+    assert r["matched_sets"] >= 1 and abs(sum(r["probs"].values()) - 1) < 0.01
+    # 일치가 없으면 이론 확률로 표시
+    r12 = A.predict_prefix("B" * 12, [s for s in sets if not s.startswith("B" * 12)])
+    assert r12["matched_sets"] == 0 and r12["probs"]["B"] == round(float(A.THEORY[0]), 4)
+
+
+def test_prefix_vs_chance_fair_data():
+    r = A.prefix_vs_chance(gen_sets(500, seed=31), 6, sims=60)
+    assert r["p_two_sided"] > 0.001

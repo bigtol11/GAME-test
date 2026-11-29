@@ -307,6 +307,53 @@ def predict(history: str, train_sets: list[str], ks=(3, 4, 5, 6), min_n: int = 3
     return out
 
 
+def predict_prefix(history: str, train_sets: list[str], min_n: int = 30, start: int = 6) -> dict:
+    """세트 처음부터 현재까지 기록(history)이 완전히 같은 과거 세트만 골라 다음 판 분포를 계산.
+
+    - 매칭 세트가 여러 개면 모두 합산(각 세트의 다음 판 결과를 센다).
+    - 매칭이 min_n 미만이면 확률 대신 이론값을 표시하고 원자료(건수)만 참고로 보여 준다.
+    - start 판 미만이면 관찰만 한다.
+    """
+    L = len(history)
+    if L < start:
+        return {"mode": "prefix", "length": L, "verdict": f"관찰 중({start}판부터 예측)"}
+    cnt = np.zeros(3, dtype=int)
+    matched = 0
+    for s in train_sets:
+        if len(s) > L and s.startswith(history):
+            matched += 1
+            cnt[IDX[s[L]]] += 1
+    out = {"mode": "prefix", "length": L, "matched_sets": matched, "counts": dict(zip(SYMS, cnt.tolist()))}
+    if matched < min_n:
+        out.update(probs=dict(zip(SYMS, THEORY.round(4).tolist())),
+                   verdict=f"일치 세트 {matched}개 < {min_n}개: 표본 부족, 이론 확률 표시")
+        return out
+    _, p = stats.chisquare(cnt, THEORY * matched)
+    out.update(probs=dict(zip(SYMS, (cnt / matched).round(4).tolist())),
+               ci95={s_: tuple(round(x, 3) for x in wilson(int(cnt[i]), matched)) for i, s_ in enumerate(SYMS)},
+               p_vs_theory=float(p),
+               verdict="이론과 유의한 차이 없음" if p >= 0.05 else "이론과 차이(우연일 가능성 있음: 검증 필요)")
+    return out
+
+
+def prefix_vs_chance(sets: list[str], k: int = 6, sims: int = 200, seed: int = 0) -> dict:
+    """세트 앞 k판이 같은 세트 쌍이 무작위 대비 얼마나 많은가(사전 정해진 순서/재사용 탐지)."""
+    from collections import Counter
+    rng = np.random.default_rng(seed)
+
+    def pairs(prefixes):
+        return sum(v * (v - 1) // 2 for v in Counter(prefixes).values())
+    obs = pairs([s[:k] for s in sets])
+    sim = []
+    for _ in range(sims):
+        fake = ["".join(SYMS[i] for i in rng.choice(3, size=k, p=THEORY)) for _ in sets]
+        sim.append(pairs(fake))
+    sim = np.array(sim, dtype=float)
+    z = (obs - sim.mean()) / sim.std(ddof=1)
+    return {"k": k, "observed_pairs": int(obs), "sim_mean": float(sim.mean()), "z": float(z),
+            "p_two_sided": float(2 * stats.norm.sf(abs(z)))}
+
+
 # ---------------------------------------------------------------- 리포트
 def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100) -> str:
     L: list[str] = []
@@ -331,6 +378,10 @@ def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100) -> str:
     for k in ks:
         r = pattern_recurrence(sets, k, sims=sims)
         L.append(f"| {k} | {r['observed']:.0f} | {r['sim_mean']:.0f} | {r['z']:.2f} | {r['p_two_sided']:.4f} |")
+    L += ["", "## Q3-b. 세트 앞부분 일치(같은 시작 패턴을 가진 세트 쌍) vs 무작위", ""]
+    for k in (6, 12):
+        r = prefix_vs_chance(sets, k, sims=sims)
+        L.append(f"- 앞 {k}판: 관측 {r['observed_pairs']}쌍, 무작위 평균 {r['sim_mean']:.1f}쌍, z={r['z']:.2f}, p={r['p_two_sided']:.4f}")
     L += ["", "## Q4. 학습/검증 분리: 학습 데이터의 유의 패턴이 새 데이터에서도 재현되는가", ""]
     for k in ks:
         h = holdout_validation(sets, k)
