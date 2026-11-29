@@ -719,6 +719,53 @@ function octant(dx,dy){
   if(ay>=2.414*ax) return dy>=0?2:6;
   return dx>=0 ? (dy>=0?1:7) : (dy>=0?3:5);
 }
+/* 색 픽셀 분포의 주기로 칸 간격·위치를 구한다(자기상관 + 빗살 위상). 구슬이 붙어 있어도 동작. */
+function periodLattice(mask,w,h){
+  const colS=new Float64Array(w), rowS=new Float64Array(h);
+  for(let y=0;y<h;y++){ const o=y*w; for(let x=0;x<w;x++) if(mask[o+x]){ colS[x]++; rowS[y]++; } }
+  const axis=(sig,minP,maxP)=>{
+    const n=sig.length; if(maxP>n/2) maxP=Math.floor(n/2); if(maxP<=minP) return null;
+    let mean=0; for(const v of sig) mean+=v; mean/=n; const a=Array.from(sig,v=>v-mean);
+    let r0=0; for(const v of a) r0+=v*v; if(r0<=0) return null;
+    const r=[]; let best=-1;
+    for(let k=minP;k<=maxP;k++){ let t=0; for(let i=0;i+k<n;i++) t+=a[i]*a[i+k]; t/=r0; r[k]=t; if(t>best) best=t; }
+    if(best<0.25) return null;
+    let k0=minP; for(let k=minP+1;k<maxP;k++){ if(r[k]>=0.8*best && r[k]>=r[k-1] && r[k]>=r[k+1]){ k0=k; break; } }
+    if(r[k0]===undefined||r[k0]<0.8*best){ k0=minP; for(let k=minP;k<=maxP;k++) if(r[k]===best){ k0=k; break; } }
+    // 정수 주기 주변에서 빗살 합이 가장 큰 간격·위상을 찾는다
+    let bp=k0, bo=0, bs=-1;
+    for(let pf=k0-1; pf<=k0+1; pf+=0.25){
+      for(let o=0;o<pf;o+=0.5){ let t=0; for(let c=o;c<n;c+=pf) t+=sig[Math.min(n-1,Math.round(c))]; if(t>bs){ bs=t; bp=pf; bo=o; } }
+    }
+    return {p:bp,o:bo};
+  };
+  const minP=Math.max(6,Math.round(h/20));   // 표는 6행이므로 간격이 높이의 1/20보다 작을 수 없다(글자 획 같은 잔주기를 건너뜀)
+  const ay=axis(rowS,minP,Math.floor(h/2)); if(!ay) return null;
+  let ax=axis(colS,minP,Math.floor(w/2));
+  const py=ay.p, px=(ax&&Math.abs(ax.p-py)<0.2*py)?ax.p:py, ox=(ax&&Math.abs(ax.p-py)<0.2*py)?ax.o:null;
+  let x0=ox;
+  if(x0===null){ let bs=-1; for(let o=0;o<px;o+=0.5){ let t=0; for(let c=o;c<w;c+=px) t+=colS[Math.min(w-1,Math.round(c))]; if(t>bs){ bs=t; x0=o; } } }
+  // 위상은 간격의 배수만큼 모호하므로, 색이 실제로 있는 첫 칸(맨 위 행·맨 왼쪽 열)에 맞춘다
+  const anchor=(sig,p,o)=>{
+    const n=sig.length, vals=[]; let mx=0;
+    for(let c=o;c<n+p;c+=p){ let t=0; for(let i=Math.round(c-p/4);i<=Math.round(c+p/4);i++) if(i>=0&&i<n) t+=sig[i]; vals.push([c,t]); if(t>mx) mx=t; }
+    for(const [c,t] of vals) if(t>=0.4*mx) return c;
+    return o;
+  };
+  let X0=anchor(colS,px,x0), Y0=anchor(rowS,py,ay.o);
+  // 색 덩어리의 무게중심이 칸 중심에 오도록 위상을 보정한다(2회)
+  for(let it=0;it<2;it++){
+    const dxs=[], dys=[], half=Math.floor(Math.min(px,py)/2);
+    for(let cy=Y0;cy<h-half;cy+=py){ for(let cx=X0;cx<w-half;cx+=px){
+      let n=0,sx=0,sy=0; const ya=Math.max(0,Math.round(cy-half)), yb=Math.min(h,Math.round(cy+half)), xa=Math.max(0,Math.round(cx-half)), xb=Math.min(w,Math.round(cx+half));
+      for(let y=ya;y<yb;y++) for(let x=xa;x<xb;x++) if(mask[y*w+x]){ n++; sx+=x; sy+=y; }
+      if(n>0.35*px*py && yb-ya>=2*half-1 && xb-xa>=2*half-1){ dxs.push(sx/n-cx); dys.push(sy/n-cy); }
+    } }
+    if(dxs.length<3) break;
+    X0+=median(dxs); Y0+=median(dys);
+  }
+  return {x0:X0, y0:Y0, px, py};
+}
 const median=a=>{ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
 /* 결과표 인식 v2
  * - 원 모양(가로세로 비율, 8방향 분포)·크기가 맞는 칸만 인정: 가는 막대·큰 색 카드·작은 점은 걸러냄
@@ -741,8 +788,8 @@ function recognize(imgData, opts={}){
     else if(hh>=55&&hh<=90){ mT[i]=1; any[i]=1; }
   }
   const res={cells:[], seq:"", warnings:[], width:w, height:h, valid:false, rejected:[], lattice:null, stats:{}};
-  let x0,y0,px,py,single,typ=0,bg=lock?lock.bg:null;
-  if(lock){ ({x0,y0,px,py,single}=lock); typ=lock.typ||0; }
+  let x0,y0,px,py,single,typ=0,bg=lock?lock.bg:null, byPeriod=false;
+  if(lock){ ({x0,y0,px,py,single}=lock); typ=lock.typ||0; byPeriod=!!lock.byPeriod; }
   else{
     const closed=morphClose(any,w,h,2);
     const lab=new Int32Array(N), blobs=[], stack=new Int32Array(N); let id=0;
@@ -767,8 +814,15 @@ function recognize(imgData, opts={}){
     const xs=centers(clean.map(b=>b.x), diam*0.6), ys=centers(clean.map(b=>b.y), diam*0.6);
     [x0,px]=latticeAxis(xs); [y0,py]=latticeAxis(ys);
     if(px<=0&&py>0) px=py; else if(py<=0&&px>0) py=px; else if(px<=0&&py<=0) px=py=diam*1.2;
+    // 구슬이 서로 맞닿은 표(칸 사이 틈이 없음)는 닫힘 연산으로 한 덩어리가 되어 위 계산이 틀린다.
+    // 이때는 색 픽셀의 가로·세로 분포가 가진 반복 주기(=칸 간격)로 격자를 다시 구한다.
+    const pp=periodLattice(any,w,h);
+    if(pp && clean.length<=3 && (diam>1.5*pp.py || px>1.8*pp.py || py>1.8*pp.py)){
+      x0=pp.x0; y0=pp.y0; px=pp.px; py=pp.py; byPeriod=true;
+      single=Math.max(single>0?Math.min(single, Math.PI/4*(0.8*pp.py)**2) : 0, 1);
+    }
   }
-  const cMin=-Math.max(0, Math.floor((x0-0.2*px)/px)), rMin=-Math.max(0, Math.floor((y0-0.2*py)/py));
+  const cMin=byPeriod?0:-Math.max(0, Math.floor((x0-0.2*px)/px)), rMin=byPeriod?0:-Math.max(0, Math.floor((y0-0.2*py)/py));
   const ncols=Math.ceil((w-x0)/px)+1, rEnd=rMin<0 ? rMin+ROWS : ROWS, minCnt=0.25*single;
   const rad=0.5*Math.min(px,py), wins=[];
   for(let c=cMin;c<ncols;c++){
@@ -839,7 +893,7 @@ function recognize(imgData, opts={}){
   // 격자에 맞는 정도: 칸 안의 색 덩어리 중심이 칸 중심에서 벗어난 평균(칸 크기 대비)
   const fit = kept.length ? kept.reduce((a,wd)=>a+Math.hypot(wd.ox-wd.cx,wd.oy-wd.cy),0)/kept.length/Math.min(px,py) : 0;
   res.stats={windows:wins.length, nAcc:kept.length, nEmpty:empties.length, emptyOk:+frac.toFixed(2), rejected:res.rejected.length, fit:+fit.toFixed(2), locked:!!lock};
-  res.lattice={w,h,x0,y0,px,py,single,typ:m||typ,bg,fit};
+  res.lattice={w,h,x0,y0,px,py,single,typ:m||typ,bg,fit,byPeriod};
   res.valid=valid;
   if(valid){
     res.cells=kept.map(wd=>({sym:"BPT"[wd.hi], col:wd.c, row:wd.r, cx:wd.cx, cy:wd.cy}));
