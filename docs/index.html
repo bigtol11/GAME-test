@@ -118,6 +118,7 @@
   body.slim .grid{grid-template-columns:minmax(0,520px)}
   body.slim .grid > section{display:none}
   body.slim #slimNote{display:block}
+  body.slim #pipHost{display:none}
   body.slim .steps{display:none}
   .mini{padding:10px;border:0;border-radius:0;box-shadow:none}
   .mini h2{font-size:14px}
@@ -845,6 +846,8 @@ const cfgKey="bac_cfg_v1", setsKey="bac_sets_v1", backupKey="bac_backup_count_v1
 const GOAL_SETS=1000, BACKUP_EVERY=10;
 const NAMES={P:"플레이어",B:"뱅커",T:"무"};
 const tracker=new Tracker();
+let miniStatus={cls:'idle',text:'대기 중'}, miniState={observing:true,need:6}, mini=null;
+const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
@@ -871,7 +874,7 @@ function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }
 function markBackup(n){ try{ localStorage.setItem(backupKey, String(n)); }catch(e){} }
 
 let toastTimer=null;
-function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),3200); }
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),3200); try{ miniToast(msg); }catch(e){} }
 function log(msg){
   const L=$("log"); if(L.firstElementChild&&L.firstElementChild.classList.contains("muted")&&!L.firstElementChild.dataset.row) L.textContent="";
   const d=document.createElement("div"); d.dataset.row="1"; d.textContent=new Date().toLocaleTimeString()+"  "+msg;
@@ -982,6 +985,7 @@ function ding(){
   const ac=getAudio(); if(!ac) return;
   const vol=Math.min(1, Math.max(0, (Number($("soundVol").value)||0)/100))*0.9; if(vol<=0) return;
   const tg=$("dingTag"); if(tg){ tg.classList.add("on"); clearTimeout(dingTimer); dingTimer=setTimeout(()=>tg.classList.remove("on"),1800); }
+  try{ miniDing(); }catch(e){}
   const t=ac.currentTime;
   const tone=(freq,at,dur)=>{
     const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.value=freq; o.connect(g); g.connect(ac.destination);
@@ -994,7 +998,14 @@ function ding(){
 function renderSoundBtn(){ const b=$("btnSound"); if(!b) return; b.textContent=soundOn?"소리 켜짐":"소리 꺼짐"; b.setAttribute("aria-pressed", soundOn?"true":"false"); }
 
 /* --- 읽기: 새 화면이 도착할 때마다 호출(읽기 간격 이상 지났을 때만 실제로 인식) --- */
-function process(){
+let lastErrTs=0, lastFrameTs=0, stalled=false;
+function reportError(e){
+  console.error(e); const now=Date.now();
+  if(now-lastErrTs>5000){ lastErrTs=now; try{ log("오류(계속 동작 중): "+((e&&e.message)||e)); }catch(_){} }
+}
+// 어떤 오류가 나도 읽기 루프는 멈추지 않는다
+function process(){ try{ processInner(); }catch(e){ reportError(e); } }
+function processInner(){
   const src=frameSource(); if(!src||paused) return;
   if(src.w!==srcW||src.h!==srcH){ srcW=src.w; srcH=src.h; view.width=srcW; view.height=srcH; renderBox(); }
   const now=performance.now(), show=previewVisible();
@@ -1075,19 +1086,20 @@ function updateGuide(){
   $("box").style.display = hasSource ? "" : "none";
   $("btnPause").textContent = paused ? "다시 시작" : "일시정지";
   const ps=$("panelStatus");
-  if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; return; }
-  if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; return; }
+  if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; setMiniStatus("idle","화면 선택 전"); return; }
+  if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; setMiniStatus("pause","일시정지"); return; }
+  if(stalled && !imgSrc){ setBanner("warn","새 화면이 6초 넘게 오지 않아요. 공유 중인 게임 창이 최소화되었거나 공유가 끊겼을 수 있어요. 게임 창을 다시 보이게 하거나 '다른 화면 선택'으로 다시 연결해 주세요."); ps.className="tag warn"; ps.textContent="화면 끊김"; setMiniStatus("warn","화면 수신 멈춤"); return; }
   if(!reading){
     setStep(2);
     if(lastReading && lastReading.lum<12) setBanner("warn","박스 안이 거의 검게 들어오고 있어요. 화면 공유가 제대로 안 되었을 수 있어요. '다른 화면 선택'으로 게임이 열린 탭이나 창을 다시 골라 보세요.");
     else setBanner("warn","박스 안에서 결과(색 원)를 찾지 못했어요. ① 아래 '확대한 모습'에 표 격자가 보이는지 ② 박스가 표 격자만 덮고 있는지 ③ 방금 새 세트가 시작되어 표가 비어 있는 건 아닌지 확인해 보세요.");
-    ps.className="tag warn"; ps.textContent="표를 찾는 중"; return;
+    ps.className="tag warn"; ps.textContent="표를 찾는 중"; setMiniStatus("warn","표를 찾는 중"); return;
   }
   setStep(3);
   setBanner("ok", `잘 읽고 있어요. 지금 ${tracker.cur.length||lastReading.cells.length}판이 보입니다. 이제 이 창을 그대로 두면 자동으로 기록됩니다.`,
             pipWin?"":'<button class="small primary" id="bannerPip">설정 끝 · 작은 창으로 전환</button>');
   const bp=$("bannerPip"); if(bp) bp.onclick=goMini;
-  ps.className="tag ok"; ps.textContent="기록 중";
+  ps.className="tag ok"; ps.textContent="기록 중"; setMiniStatus("rec","기록 중");
 }
 
 /* --- 결과 표시 --- */
@@ -1181,23 +1193,23 @@ function renderDerived(cur){
     for(const c of lay.cells){ const d=document.createElement("div"); d.className="dc "+shapes[j]+" "+(c.side==="P"?"cr":"cb"); d.style.gridColumn=c.col+1; d.style.gridRow=c.row+1; d.title=c.side==="P"?"빨강(규칙적)":"파랑(불규칙)"; el.append(d); }
   });
 }
-function renderPlate(cur){
-  const plate=$("plate"), mini=$("panel").classList.contains("mini");
-  const cols=Math.max(mini?10:11, Math.ceil((cur.length+1)/6));
+function fillPlate(plate, cur, minCols){
+  const doc=plate.ownerDocument, cols=Math.max(minCols, Math.ceil((cur.length+1)/6));
   plate.style.gridTemplateColumns=`repeat(${cols}, var(--cell))`; plate.textContent="";
-  const frag=document.createDocumentFragment();
+  const frag=doc.createDocumentFragment();
   for(let i=0;i<cols*6;i++){
-    const d=document.createElement("div");
+    const d=doc.createElement("div");
     if(i<cur.length){
       d.className="cell "+cur[i]+(i===cur.length-1?" last":""); d.textContent=cur[i]; d.title=`${i+1}판 ${NAMES[cur[i]]}`;
       const m=marks[i];
-      if(m){ const k=document.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":m.basis==="solo"?" · 종합(이 세트만)":m.basis==="bayes"?" · 종합(과거 데이터 포함)":""); d.append(k); }
+      if(m){ const k=doc.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":m.basis==="solo"?" · 종합(이 세트만)":m.basis==="bayes"?" · 종합(과거 데이터 포함)":""); d.append(k); }
     }else if(i===cur.length){ d.className="cell next"; d.textContent="?"; d.title=`${i+1}판째(다음 판 자리)`; }
     else d.className="cell";
     frag.append(d);
   }
   plate.append(frag);
 }
+function renderPlate(cur){ fillPlate($("plate"), cur, 11); }
 let lastHeroLen=0;
 function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
   const x=Math.abs(z)/Math.SQRT2, t=1/(1+0.5*x);
@@ -1222,7 +1234,7 @@ function render(){
     $("modeInfo").textContent="";
     $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
     setLead(null); $("spP").style.width=$("spB").style.width="50%"; $("splitTxt").textContent="";
-    pending=null;
+    pending=null; miniState={observing:true, need:pr.need};
     note("info", cur.length ? `${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)` : "게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
     $("verdict").textContent="";
   }else{
@@ -1269,6 +1281,15 @@ function render(){
         else note("ok", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요. (근거 ${n}건, p=${pv<0.001?"<0.001":pv.toFixed(3)}) 패턴 수가 많아 우연일 수 있으니 검증 전에는 참고만 하세요.`);
       }
     }
+    {
+      const lead=basisKey==="theory"?null:["P","B","T"].reduce((a,k)=>probs[k]>probs[a]?k:a,"B"), diff=Math.abs(probs.P-probs.B)*100, pl=probs[lead||"B"];
+      const err=bz?196*Math.sqrt(pl*(1-pl)/Math.max(1,n)):null;
+      let nt;
+      if(basisKey==="theory") nt="과거 데이터가 부족해 이론 확률을 보여 드려요. 예측이 아니라 기본값이라 숫자가 같습니다.";
+      else if(bz) nt=`${NAMES[lead]}(${lead})가 가장 높아요 · P·B 차이 ${diff.toFixed(1)}%p (오차 약 ±${err.toFixed(1)}%p). 차이가 작으면 우연 수준입니다.`;
+      else nt=`${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요 (근거 ${n}건).`;
+      miniState={observing:false, probs:{...probs}, lead, basis, kind:basisKey, note:nt};
+    }
     $("verdict").textContent = bz ? `이 세트 ${cur.length}판: P ${(cur.match(/P/g)||[]).length} · B ${(cur.match(/B/g)||[]).length} · T ${(cur.match(/T/g)||[]).length}` : (counts ? `그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}` : "");
   }
   renderScore();
@@ -1293,16 +1314,23 @@ function render(){
 /* --- 버튼 --- */
 async function attachStream(stream){
   const track=stream.getVideoTracks()[0];
-  stopLive(); imgSrc=null; hasSource=true; paused=false;
+  stopLive(); imgSrc=null; hasSource=true; paused=false; lastFrameTs=performance.now(); stalled=false;
   track.addEventListener("ended", ()=>{ stopLive(); hasSource=!!imgSrc; toast("화면 공유가 끝났어요. 다시 선택해 주세요."); render(); });
   if("MediaStreamTrackProcessor" in window){
     // 영상 태그를 거치지 않고 화면이 도착하는 즉시 받는다(가장 빠름, 다른 탭을 보고 있어도 계속 동작)
     const reader=new MediaStreamTrackProcessor({track}).readable.getReader(); liveReader=reader;
-    (async()=>{ try{ for(;;){ const {value,done}=await reader.read(); if(done) break; if(!value) continue;
-      const old=liveFrame; liveFrame=value; if(old) old.close(); process(); } }catch(e){} })();
+    (async()=>{
+      for(;;){
+        let r; try{ r=await reader.read(); }catch(e){ break; }
+        if(r.done) break; if(!r.value) continue;
+        lastFrameTs=performance.now(); stalled=false;
+        const old=liveFrame; liveFrame=r.value; if(old) old.close();
+        process();   // 오류는 안에서 처리하므로 루프가 끊기지 않음
+      }
+    })();
   }else{
     const v=document.createElement("video"); v.srcObject=stream; v.muted=true; await v.play(); video=v;
-    const loop=()=>{ if(video!==v) return; process(); if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else setTimeout(loop,100); }; loop();
+    const loop=()=>{ if(video!==v) return; lastFrameTs=performance.now(); stalled=false; process(); if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else setTimeout(loop,100); }; loop();
   }
 }
 async function chooseScreen(){
@@ -1322,23 +1350,180 @@ $("fileImg").addEventListener("change", e=>{
   getAudio(); const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
   img.src=URL.createObjectURL(f); e.target.value="";
 });
-$("btnPause").addEventListener("click", ()=>{ paused=!paused; render(); });
-async function openPip(){
-  if(!("documentPictureInPicture" in window)){ toast("작은 창은 최신 크롬에서만 열 수 있어요."); return; }
-  try{
-    pipWin=await documentPictureInPicture.requestWindow({width:320,height:480});
-    for(const sheet of document.styleSheets){ try{ const st=pipWin.document.createElement("style"); st.textContent=[...sheet.cssRules].map(r=>r.cssText).join("\n"); pipWin.document.head.append(st);}catch(e){} }
-    const cs=getComputedStyle(document.body);
-    pipWin.document.body.style.cssText=`margin:0;padding:8px;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
-    const host=$("pipHost"), panel=$("panel"); panel.classList.add("mini"); pipWin.document.body.append(panel);
-    pipWin.addEventListener("pagehide", ()=>{ panel.classList.remove("mini"); host.append(panel); pipWin=null; document.body.classList.remove("slim"); render(); });
-    toast("작은 창이 열렸어요. 원하는 곳으로 옮기고 크기를 줄여 쓰세요. 이 탭은 닫지 마세요.");
-    render();
-  }catch(e){ toast("작은 창을 열지 못했어요: "+e.message); }
+$("btnPause").addEventListener("click", togglePause);
+/* ===================================================================
+ * 작은 창(미니): 패널을 옮기지 않고 전용 화면을 새로 그려서 갱신한다.
+ * (Chrome 의 Document Picture-in-Picture 창, 지원하지 않으면 일반 팝업 창)
+ * =================================================================== */
+const MINI_ICON={
+  sound:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  mute:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
+  pause:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 5v14"/><path d="M16 5v14"/></svg>',
+  play:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  expand:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>'
+};
+const MINI_CSS=`
+:root{--bg:#0c1120;--p1:#131a2c;--p2:#1a2338;--line:#26324d;--ink:#eaf0fb;--mut:#8e9cb7;--P:#4d8dff;--B:#ff5d55;--T:#33c47c;--gold:#f0c45e;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{font-size:clamp(11px,3.3vw,15px)}
+body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(130% 70% at 50% -10%,#1c2a4d 0%,#0c1120 62%) fixed;
+  font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.app{display:flex;flex-direction:column;gap:.55rem;padding:.6rem .65rem .8rem}
+.top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.st{display:flex;align-items:center;gap:.5rem;font-weight:650;font-size:.98rem;min-width:0}
+.st #m-st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:.62rem;height:.62rem;border-radius:50%;background:#6b7794;flex:none}
+.dot.rec{background:#34d17f;animation:pulse 1.6s infinite}
+.dot.pause{background:#f2b84b} .dot.warn{background:#ff6a5f} .dot.idle{background:#6b7794}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,209,127,.55)}70%{box-shadow:0 0 0 .55rem rgba(52,209,127,0)}100%{box-shadow:0 0 0 0 rgba(52,209,127,0)}}
+.btns{display:flex;gap:.3rem;flex:none}
+button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:2.05rem;height:2.05rem;border-radius:.65rem;color:var(--mut);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:background .15s,color .15s,border-color .15s}
+button:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{color:var(--gold);border-color:rgba(240,196,94,.5)}
+.panel{background:linear-gradient(180deg,var(--p2),var(--p1));border:1px solid var(--line);border-radius:.95rem;box-shadow:0 .5rem 1.4rem rgba(0,0,0,.28)}
+.plateWrap{padding:.5rem .55rem .3rem}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:var(--mut);margin-bottom:.35rem}
+.meta b{color:var(--ink);font-size:.95rem;font-variant-numeric:tabular-nums}
+.legend i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin:0 .2rem 0 .55rem;vertical-align:-1px}
+.plate{--cell:clamp(14px,calc((100vw - 3.4rem) / 11 - 3px),25px);display:grid;grid-auto-flow:column;grid-template-rows:repeat(6,var(--cell));gap:3px;overflow-x:auto;padding:2px 7px 7px 2px;scrollbar-width:thin;scrollbar-color:#33415f transparent}
+.cell{position:relative;width:var(--cell);height:var(--cell);border-radius:50%;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);color:#fff;font-size:calc(var(--cell)*.46);font-weight:700;display:flex;align-items:center;justify-content:center}
+.cell.P{background:linear-gradient(160deg,#6aa2ff,var(--P));border-color:transparent} .cell.B{background:linear-gradient(160deg,#ff8279,var(--B));border-color:transparent} .cell.T{background:linear-gradient(160deg,#4bd994,var(--T));border-color:transparent}
+.cell.last{outline:2px solid var(--gold);outline-offset:1px}
+.cell.next{border:2px dashed var(--gold);background:transparent;color:var(--gold);animation:nb 1s ease-in-out infinite}
+@keyframes nb{50%{opacity:.3}}
+.mk{position:absolute;right:-5px;bottom:-5px;width:calc(var(--cell)*.52);height:calc(var(--cell)*.52);border-radius:50%;font-size:calc(var(--cell)*.34);line-height:calc(var(--cell)*.52);text-align:center;color:#fff;font-style:normal;border:1px solid #0c1120}
+.mk.hit{background:#1fa35f} .mk.miss{background:#d04437} .mk.tie{background:#78859c} .mk.th{opacity:.5}
+.hero{padding:.7rem .7rem .75rem}
+.hh{display:flex;align-items:center;gap:.5rem;margin-bottom:.15rem}
+.hh b{font-size:1.02rem;letter-spacing:-.01em}
+.ding{margin-left:auto;font-size:.74rem;font-weight:700;color:#201600;background:var(--gold);padding:.08rem .5rem;border-radius:999px;opacity:0;transition:opacity .15s}
+.ding.on{opacity:1}
+.basis{font-size:.76rem;color:var(--mut);margin-bottom:.5rem;line-height:1.35}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.c{--c:var(--P);position:relative;text-align:center;padding:.6rem .3rem .55rem;border-radius:.85rem;border:1.5px solid var(--line);background:rgba(255,255,255,.03);transition:background .2s,border-color .2s}
+.c.B{--c:var(--B)}
+.c .nm{font-size:.82rem;color:var(--mut);font-weight:600}
+.c .pc{font-size:2.45rem;font-weight:800;line-height:1.08;color:var(--c);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.c.dim .pc{opacity:.72}
+.c.lead{border-color:var(--c);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 20%,transparent),color-mix(in srgb,var(--c) 7%,transparent));animation:glow 1.05s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 1.2rem .15rem color-mix(in srgb,var(--c) 55%,transparent);border-color:color-mix(in srgb,var(--c) 45%,#fff)}}
+.badge{display:inline-block;margin-top:.15rem;padding:.04rem .55rem;border-radius:999px;background:var(--c);color:#fff;font-size:.74rem;font-weight:700}
+.tpill{--c:var(--T);display:flex;justify-content:center;align-items:baseline;gap:.5rem;margin-top:.5rem;padding:.3rem .5rem;border-radius:.75rem;border:1.5px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut);font-size:.84rem;font-weight:600}
+.tpill b{color:var(--T);font-size:1.1rem;font-variant-numeric:tabular-nums}
+.tpill.lead{border-color:var(--c);animation:glow 1.05s ease-in-out infinite}
+.split{display:flex;height:.5rem;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.06);margin:.6rem 0 .1rem}
+.split i{display:block;height:100%;transition:width .3s}
+.split #m-sP{background:var(--P)} .split #m-sB{background:var(--B)}
+.note{margin-top:.5rem;font-size:.78rem;line-height:1.45;color:#cdd7ec;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:.65rem;padding:.45rem .6rem}
+.hero.flash{animation:hf .8s ease-out}
+@keyframes hf{0%{box-shadow:0 0 0 0 rgba(240,196,94,.55)}100%{box-shadow:0 0 0 1rem rgba(240,196,94,0)}}
+.score{padding:.55rem .7rem;font-size:.82rem}
+.score .hd{display:flex;justify-content:space-between;color:var(--mut);margin-bottom:.25rem;font-size:.76rem}
+.score .ln{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.2rem 0;flex-wrap:wrap}
+.score b{font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:.03rem .5rem;border-radius:999px;font-size:.72rem;background:rgba(255,255,255,.07);color:var(--mut)}
+.tag.ok{background:rgba(52,209,127,.16);color:#6fe3a5} .tag.warn{background:rgba(242,184,75,.16);color:#f6c969}
+.ft{display:flex;justify-content:space-between;font-size:.7rem;color:#69789a;padding:0 .2rem}
+.mtoast{position:fixed;left:.6rem;right:.6rem;bottom:.6rem;background:#0a0f1d;border:1px solid var(--gold);color:var(--ink);padding:.5rem .7rem;border-radius:.7rem;font-size:.82rem;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
+.mtoast.show{opacity:1;transform:none}
+@media (max-height:440px){.plateWrap{display:none}}
+@media (max-height:340px){.score,.ft,.note{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.c.lead{border-width:3px}}
+`;
+const MINI_HTML=`
+<div class="app">
+  <header class="top">
+    <div class="st"><span class="dot idle" id="m-dot"></span><span id="m-st">대기 중</span></div>
+    <div class="btns">
+      <button id="m-snd" aria-label="소리 켜기/끄기"></button>
+      <button id="m-pause" aria-label="일시정지/다시 시작"></button>
+      <button id="m-exp" aria-label="큰 화면으로 돌아가기" title="큰 화면으로 돌아가기"></button>
+    </div>
+  </header>
+  <section class="panel plateWrap">
+    <div class="meta"><span>현재 세트 <b id="m-len">0판</b></span><span class="legend"><i style="background:var(--P)"></i>P<i style="background:var(--B)"></i>B<i style="background:var(--T)"></i>T</span></div>
+    <div class="plate" id="m-plate"></div>
+  </section>
+  <section class="panel hero" id="m-hero">
+    <div class="hh"><b id="m-next">다음 판</b><span class="ding" id="m-ding">띵동</span></div>
+    <div class="basis" id="m-basis"></div>
+    <div class="duo">
+      <div class="c P" id="m-cP"><div class="nm">플레이어 P</div><div class="pc" id="m-pP">-</div><div class="badge" id="m-lP" hidden>▲ 높음</div></div>
+      <div class="c B" id="m-cB"><div class="nm">뱅커 B</div><div class="pc" id="m-pB">-</div><div class="badge" id="m-lB" hidden>▲ 높음</div></div>
+    </div>
+    <div class="tpill" id="m-cT"><span>무 T</span><b id="m-pT">-</b></div>
+    <div class="split" aria-hidden="true"><i id="m-sP" style="width:50%"></i><i id="m-sB" style="width:50%"></i></div>
+    <div class="note" id="m-note"></div>
+  </section>
+  <section class="panel score" id="m-score"></section>
+  <footer class="ft"><span id="m-perf"></span><span>무작위 기대 적중률 약 50%</span></footer>
+  <div class="mtoast" id="m-toast" role="status"></div>
+</div>`;
+let miniToastTimer=null, miniDingTimer=null, miniLastLen=-1;
+function mountMini(win){
+  const d=win.document; d.title="바카라 연구 · 작은 창"; d.documentElement.lang="ko";
+  d.head.innerHTML='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+  const st=d.createElement("style"); st.textContent=MINI_CSS; d.head.append(st);
+  d.body.innerHTML=MINI_HTML;
+  const g=id=>d.getElementById(id);
+  const el={};
+  for(const k of ["dot","st","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero"]) el[k]=g("m-"+k);
+  el.snd.addEventListener("click", toggleSound);
+  el.pause.addEventListener("click", togglePause);
+  el.exp.addEventListener("click", ()=>{ closeMini(); try{ window.focus(); }catch(e){} });
+  mini={win, el}; pipWin=win; miniLastLen=-1;
+  win.addEventListener("pagehide", ()=>{ if(pipWin===win){ pipWin=null; mini=null; document.body.classList.remove("slim"); try{ render(); }catch(e){ reportError(e); } } });
+  renderMini();
 }
-async function goMini(){ await openPip(); if(pipWin) document.body.classList.add("slim"); }
+function renderMini(){
+  const m=mini; if(!m||!pipWin||pipWin.closed) return;
+  const E=m.el, S=miniState, cur=tracker.cur, pct1=v=>(v*100).toFixed(1)+"%";
+  E.dot.className="dot "+miniStatus.cls; E.st.textContent=miniStatus.text;
+  E.snd.innerHTML=soundOn?MINI_ICON.sound:MINI_ICON.mute; E.snd.classList.toggle("on",soundOn); E.snd.title=soundOn?"소리 끄기":"소리 켜기";
+  E.pause.innerHTML=paused?MINI_ICON.play:MINI_ICON.pause; E.pause.classList.toggle("on",paused); E.pause.title=paused?"다시 시작":"일시정지";
+  E.exp.innerHTML=MINI_ICON.expand;
+  E.len.textContent=cur.length+"판";
+  fillPlate(E.plate, cur, 10);
+  E.next.textContent=cur.length?`다음 판 · ${cur.length+1}판째`:"다음 판";
+  const setLead=who=>{ for(const k of ["P","B"]){ E["c"+k].classList.toggle("lead",k===who); E["c"+k].classList.toggle("dim",!who); E["l"+k].hidden=k!==who; } E.cT.classList.toggle("lead",who==="T"); };
+  if(S.observing){
+    E.pP.textContent=E.pB.textContent=E.pT.textContent="-"; setLead(null); E.sP.style.width=E.sB.style.width="50%";
+    E.basis.textContent=""; E.note.textContent=cur.length?`${S.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)`:"게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.";
+  }else{
+    const pr=S.probs, share=pr.P/(pr.P+pr.B);
+    E.pP.textContent=pct1(pr.P); E.pB.textContent=pct1(pr.B); E.pT.textContent=pct1(pr.T);
+    setLead(S.lead); E.sP.style.width=(share*100).toFixed(1)+"%"; E.sB.style.width=((1-share)*100).toFixed(1)+"%";
+    E.basis.textContent=S.basis; E.note.textContent=S.note;
+  }
+  const t=sumScore("bayes","solo","match","pattern"), r=rateInfo(t);
+  let h=`<div class="hd"><b style="color:var(--ink)">예측 채점</b><span>무작위 기대 약 50%</span></div>`+
+    `<div class="ln"><span>맞춤 <b>${t.hit}</b> · 틀림 <b>${t.miss}</b> · 무 ${t.tie}${r.rate!==null?` → <b>${r.text}</b>`:""}</span><span class="tag ${r.cls}">${r.tag}</span></div>`;
+  const e=lastSetEntry;
+  if(e){ const q=rateInfo(e); h+=`<div class="ln" style="border-top:1px solid var(--line);margin-top:.15rem;padding-top:.3rem"><span style="color:var(--mut)">직전 세트 ${e.hands}판${e.aborted?" (중도 종료)":e.partial?" (부분)":""}</span><span><b>${q.rate!==null?q.text:"-"}</b> <span class="tag ${q.cls}">${q.tag}</span></span></div>`; }
+  E.score.innerHTML=h;
+  E.perf.textContent=hasSource?`초당 ${runsPerSec}회 읽는 중`:"";
+  if(cur.length!==miniLastLen){ if(miniLastLen>=0 && cur.length){ E.hero.classList.remove("flash"); void E.hero.offsetWidth; E.hero.classList.add("flash"); } miniLastLen=cur.length; }
+}
+function miniToast(msg){ if(!mini) return; const t=mini.el.toast; t.textContent=msg; t.classList.add("show"); clearTimeout(miniToastTimer); miniToastTimer=setTimeout(()=>t.classList.remove("show"),3400); }
+function miniDing(){ if(!mini) return; const t=mini.el.ding; t.classList.add("on"); clearTimeout(miniDingTimer); miniDingTimer=setTimeout(()=>t.classList.remove("on"),1800); }
+async function openMini(){
+  if(pipWin && !pipWin.closed){ try{ pipWin.focus(); }catch(e){} return true; }
+  let win=null;
+  try{
+    if("documentPictureInPicture" in window) win=await documentPictureInPicture.requestWindow({width:340,height:540});
+  }catch(e){ win=null; }
+  if(!win){ try{ win=window.open("", "bac_mini", "popup=yes,width=340,height=540"); }catch(e){ win=null; } }
+  if(!win){ toast("작은 창을 열지 못했어요. 브라우저의 팝업 차단을 확인해 주세요."); return false; }
+  mountMini(win);
+  toast("작은 창이 열렸어요. 원하는 곳으로 옮기고 크기를 조절하세요. 이 탭은 닫지 마세요.");
+  return true;
+}
+function closeMini(){ if(pipWin){ try{ pipWin.close(); }catch(e){} } }
+async function goMini(){ if(await openMini()) document.body.classList.add("slim"); }
 $("btnPip").addEventListener("click", goMini);
-$("btnUnmini").addEventListener("click", ()=>{ if(pipWin) pipWin.close(); document.body.classList.remove("slim"); render(); });
+$("btnUnmini").addEventListener("click", ()=>{ closeMini(); document.body.classList.remove("slim"); render(); });
 
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
 async function exportCsv(){
@@ -1367,13 +1552,15 @@ $("fileCsv").addEventListener("change", async e=>{
 for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
-$("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn();
+function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
+function togglePause(){ paused=!paused; render(); }
+$("btnSound").addEventListener("click", toggleSound);
 let scoreResetTimer=null;
 $("btnScoreReset").onclick=()=>{
   const b=$("btnScoreReset");
   if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="정말 지우기 (한 번 더 누르세요)"; clearTimeout(scoreResetTimer); scoreResetTimer=setTimeout(()=>{ b.dataset.arm=""; b.textContent="채점 기록 지우기"; },4000); return; }
   score=emptyScore(); marks=[]; saveScore(); b.dataset.arm=""; b.textContent="채점 기록 지우기"; renderScoreTable(); render(); toast("채점 기록을 지웠어요.");
-}; saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); });
+};
 $("btnSoundTest").addEventListener("click", ()=>ding());
 renderSoundBtn();
 window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
@@ -1580,17 +1767,21 @@ $("btnDelAll").onclick=()=>{
   tracker.sets.length=0; tracker.known.clear(); tracker.incomplete.clear(); saveSets(); markBackup(0); b.dataset.arm=""; b.textContent="전체 삭제"; renderData(); render(); toast("모든 데이터를 지웠어요.");
 };
 const _render=render;
-render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData"); if(el) el.textContent=`${n}세트 · ${tracker.sets.reduce((a,q)=>a+q.length,0)}판 저장됨`; if(!$("tabData").hidden) renderData(); };
+render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(); }catch(e){ reportError(e); } const n=tracker.sets.length; const el=$("asideData"); if(el) el.textContent=`${n}세트 · ${tracker.sets.reduce((a,q)=>a+q.length,0)}판 저장됨`; if(!$("tabData").hidden){ try{ renderData(); }catch(e){ reportError(e); } } };
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
   el.textContent = lastGrowTs ? `새 결과를 읽은 지 ${Math.max(0,Math.round((Date.now()-lastGrowTs)/1000))}초 지났어요` : "";
 }
 setInterval(updateAge, 1000);
+setInterval(()=>{   // 새 화면이 오래 안 오면 알린다(게임 창이 최소화되었거나 공유가 끊긴 경우)
+  const st = hasSource && !imgSrc && !paused && (performance.now()-lastFrameTs>6000);
+  if(st!==stalled){ stalled=st; try{ render(); }catch(e){ reportError(e); } }
+}, 2000);
 loadCfg(); loadScore(); loadLog(); loadDiscard(); renderBox(); render(); renderLastSet();
 </script>
 </body>
