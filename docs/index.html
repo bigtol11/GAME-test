@@ -947,8 +947,9 @@ class Tracker{
   addSet(s, complete=true){
     if(!s) return false;
     if(this.known.has(s)){ if(complete && this.incomplete.has(s)){ this.incomplete.delete(s); return true; } return false; }
-    for(const t of [...this.incomplete]) if(s.length>t.length && s.startsWith(t)) this.removeSet(t);   // 앞부분만 있던 미완결 세트는 더 긴 세트로 교체
-    if(!complete){ for(const t of this.sets) if(t.length>s.length && t.startsWith(s)) return false; }   // 이미 더 긴 세트가 있으면 저장하지 않음
+    // 같은 세트를 55판·60판처럼 여러 번 저장/캡처한 경우: 40판 이상이 앞부분까지 정확히 같으면 같은 세트이므로 더 긴 쪽만 남긴다
+    for(const t of [...this.sets]) if(t.length>=40 && s.length>t.length && s.startsWith(t)){ if(!this.incomplete.has(t)) complete=true; this.removeSet(t); }
+    for(const t of this.sets) if(t.length>s.length && s.length>=40 && t.startsWith(s)) return false;   // 이미 더 긴 세트가 있으면 저장하지 않음
     this.known.add(s); this.sets.push(s); if(!complete) this.incomplete.add(s); return true;
   }
   removeSet(t){ const i=this.sets.indexOf(t); if(i>=0) this.sets.splice(i,1); this.known.delete(t); this.incomplete.delete(t); }

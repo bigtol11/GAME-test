@@ -58,11 +58,14 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
             by_source[src] += 1
     # 같은 세트의 더 긴 기록이 있으면 앞부분만 있는 미완결 기록은 제거(이중 계산 방지)
     ordered = sorted(seen)
-    for seq in [q for q in ordered if not complete[q]]:
+    # 같은 세트를 55판·60판처럼 여러 번 캡처/저장한 경우: 다른 기록의 앞부분과 정확히 같은(40판 이상) 기록은
+    # 같은 세트로 보고 더 긴 쪽만 남긴다(완결 여부와 무관). 40판 이상이 우연히 앞부분까지 같을 확률은 사실상 0.
+    for seq in [q for q in ordered if len(q) >= 40]:
         i = bisect_right(ordered, seq)
         if i < len(ordered) and ordered[i].startswith(seq):
             stats["superseded"] += 1
             by_source[seen[seq]] -= 1
+            complete[ordered[i]] = complete[ordered[i]] or complete[seq]
             del seen[seq]
             del complete[seq]
     out_p.parent.mkdir(parents=True, exist_ok=True)
