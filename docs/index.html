@@ -299,7 +299,7 @@
           <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
           </div>
           <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
-          <div class="field"><div>세트로 저장할 판 수 범위 (최대)<small>이보다 길게 이어진 세트는 저장하지 않습니다(결과표가 안 비워진 채 다른 세트가 이어 붙는 등의 오류 방지).</small></div><input id="maxLen" type="number" min="1" value="70"></div>
+          <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
       </details>
 
@@ -936,7 +936,7 @@ function recognize(imgData, opts={}){
  * 3. 세트 추적기: 읽은 결과표 -> 현재 세트 / 저장할 세트
  * =================================================================== */
 class Tracker{
-  constructor({minLen=55,maxLen=70,completeLen=60}={}){ this.minLen=minLen; this.maxLen=maxLen; this.completeLen=completeLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); this.incomplete=new Set(); }
+  constructor({minLen=55,maxLen=Infinity,completeLen=60}={}){ this.minLen=minLen; this.maxLen=maxLen; this.completeLen=completeLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); this.incomplete=new Set(); }
   // complete=false: 도중에 끝났지만 충분히 진행된 세트(미완결). 같은 세트의 일부는 중복으로 세지 않는다.
   addSet(s, complete=true){
     if(!s) return false;
@@ -1208,11 +1208,12 @@ function processInner(){
 
 /* 읽은 결과표 한 장을 반영: 세트 추적, 소리, 채점, 기록 */
 function applyReading(rec, live=false){
-  tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
+  tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Infinity;   // 상한 없음: 길어져도 저장(극히 드문 경우). maxLen 칸은 알림 기준일 뿐
+  const warnLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; longWarned=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length>prevLen && evs.some(e=>e.type==="grow")) resolvePending();   // 한꺼번에 여러 칸 늘어도 첫 칸은 채점
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
@@ -1231,6 +1232,7 @@ function applyReading(rec, live=false){
   }
   // 지금 세트가 처음으로 최소 판 수 이상이 되면 그 자리에서 바로 저장(미완결). 이미 55판 이상인 테이블에 들어온 경우도 마찬가지라
   // 실험자가 더 머물지 않고 바로 다른 테이블로 옮겨도 된다. 이후 더 긴 기록(또는 완결)이 들어오면 자동으로 교체된다.
+  if(!longWarned && tracker.cur.length>warnLen){ longWarned=true; log(`${tracker.cur.length}판으로 ${warnLen}판을 넘었어요. 드문 경우지만 계속 기록하고 저장합니다.`); toast(`세트가 ${warnLen}판을 넘었어요. 계속 기록·저장합니다.`); }
   if(!checkpointDone && tracker.cur.length>=tracker.minLen && tracker.cur.length<=tracker.maxLen){
     checkpointDone=true;
     if(tracker.addSet(tracker.cur,false)){
@@ -1306,7 +1308,7 @@ const discardKey="bac_discard_v1";
 let discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0};
 function loadDiscard(){ try{ const o=JSON.parse(localStorage.getItem(discardKey)||"null"); if(o) discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0,...o}; }catch(e){} }
 function countDiscard(reason){ discard[reason]=(discard[reason]||0)+1; try{ localStorage.setItem(discardKey, JSON.stringify(discard)); }catch(e){} }
-let checkpointDone=false;
+let checkpointDone=false, longWarned=false;
 let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
 function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
 function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
@@ -1781,8 +1783,8 @@ window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.prevent
 window.addEventListener("pagehide", ()=>{
   const n=tracker.cur.length;
   if(n>0){
-    const mn=Number($("minLen").value)||55, mx=Number($("maxLen").value)||70;
-    if(n>=mn && n<=mx){ if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
+    const mn=Number($("minLen").value)||55;
+    if(n>=mn){ if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
     else countDiscard("aborted");
   }
   if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(tracker.cur.length, true);
@@ -1943,14 +1945,14 @@ function renderData(){
   $("dSets").textContent=sets.length; $("dHands").textContent=hands.toLocaleString();
   $("dLen").textContent=sets.length?`${mn}~${mx}`:"-";
   renderScoreTable();
-  const mn2=Number($("minLen").value)||55, mx2=Number($("maxLen").value)||70, nInc=tracker.incomplete.size;
+  const mn2=Number($("minLen").value)||55, nInc=tracker.incomplete.size;
   const cl2=Number($("completeLen").value)||60;
-  $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}~${mx2}판</b>이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이거나 ${mx2}판을 넘으면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 고급 설정에서 바꿉니다.`;
-  const dr=[["short","결과표는 비워졌지만 너무 짧음",`${mn2}판 미만. 세트 도중에 표가 잘못 비워진 것으로 봄`],["long","너무 김",`${mx2}판 초과`],["switch",`다른 테이블로 옮김 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기"],["aborted",`도중에 창을 닫음·새로고침 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기(예측 성적은 세트별 기록에 보관)"]];
+  $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}판 이상</b>(70판을 넘어도 상한 없음)이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 고급 설정에서 바꿉니다.`;
+  const dr=[["short","결과표는 비워졌지만 너무 짧음",`${mn2}판 미만. 세트 도중에 표가 잘못 비워진 것으로 봄`],["switch",`다른 테이블로 옮김 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기"],["aborted",`도중에 창을 닫음·새로고침 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기(예측 성적은 세트별 기록에 보관)"]];
   $("discardTable").innerHTML='<thead><tr><th>제외 이유</th><th>건수</th><th class="note">설명</th></tr></thead><tbody>'+dr.map(([k,l,d])=>`<tr><td>${l}</td><td>${discard[k]||0}</td><td style="text-align:left" class="muted">${d}</td></tr>`).join("")+`<tr><td>미완결로 저장한 횟수 (${mn2}판 이상, 이후 완결 세트로 교체될 수 있음)</td><td>${discard.savedIncomplete||0}</td><td style="text-align:left" class="muted">같은 세트의 더 긴 기록이 들어오면 자동으로 교체됩니다</td></tr><tr style="font-weight:700"><td>저장된 세트 합계</td><td>${sets.length}</td><td style="text-align:left" class="muted">완결 ${sets.length-nInc} + 미완결 ${nInc}</td></tr></tbody>`;
   const dist={}; for(const q of sets) dist[q.length]=(dist[q.length]||0)+1;
   const keys=Object.keys(dist).map(Number).sort((a,b)=>a-b), mxc=Math.max(1,...Object.values(dist));
-  $("lenDist").innerHTML = keys.length ? '<thead><tr><th>판 수</th><th>세트 수</th><th class="note"></th></tr></thead><tbody>'+keys.map(k=>`<tr><td>${k}판${(k<mn2||k>mx2)?' <span class="tag warn">범위 밖</span>':""}</td><td>${dist[k]}</td><td style="text-align:left"><span class="rateBar" style="width:${Math.max(6,dist[k]/mxc*160).toFixed(0)}px"><i style="width:100%"></i></span></td></tr>`).join("")+"</tbody>" : '<tbody><tr><td class="muted" style="text-align:left">저장된 세트가 없습니다.</td></tr></tbody>';
+  $("lenDist").innerHTML = keys.length ? '<thead><tr><th>판 수</th><th>세트 수</th><th class="note"></th></tr></thead><tbody>'+keys.map(k=>`<tr><td>${k}판${(k<mn2)?' <span class="tag warn">범위 밖</span>':""}</td><td>${dist[k]}</td><td style="text-align:left"><span class="rateBar" style="width:${Math.max(6,dist[k]/mxc*160).toFixed(0)}px"><i style="width:100%"></i></span></td></tr>`).join("")+"</tbody>" : '<tbody><tr><td class="muted" style="text-align:left">저장된 세트가 없습니다.</td></tr></tbody>';
   const bars=$("dBars"); bars.textContent="";
   for(const sym of ["P","B","T"]){
     const obs=hands?counts[sym]/hands:0, th=THEORY[sym], max=0.6;

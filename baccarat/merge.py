@@ -21,7 +21,7 @@ def _read_rows(path: Path):
         yield from csv.DictReader(f)
 
 
-def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 70, keep_existing: bool = False) -> dict:
+def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, keep_existing: bool = False) -> dict:
     out_p = Path(out)
     files: list[Path] = []
     if keep_existing and out_p.exists():
@@ -83,7 +83,7 @@ if __name__ == "__main__":
     ap.add_argument("inputs", nargs="+", help="CSV 파일 또는 CSV 가 들어 있는 폴더")
     ap.add_argument("--out", default="data/sets_all.csv")
     ap.add_argument("--min-len", type=int, default=1, help="세트 최소 판 수(예: 55)")
-    ap.add_argument("--max-len", type=int, default=70)
+    ap.add_argument("--max-len", type=int, default=10**9)
     ap.add_argument("--keep-existing", action="store_true", help="--out 파일에 이미 있는 세트도 유지")
     a = ap.parse_args()
     r = merge(a.inputs, a.out, a.min_len, a.max_len, a.keep_existing)
