@@ -6,128 +6,232 @@
 <title>바카라 결과 연구 도구</title>
 <style>
   :root{
-    --bg:#f4f5f7; --panel:#ffffff; --ink:#1c2230; --muted:#667085; --line:#d9dde5;
-    --P:#2f6fe4; --B:#e0413a; --T:#2e9d57; --accent:#334155; --warn:#b45309;
+    --bg:#f3f4f6; --panel:#ffffff; --ink:#1a2030; --muted:#5f6b7e; --line:#d8dce4; --soft:#eef0f4;
+    --accent:#2b3a55; --accent-ink:#ffffff; --box:#f08c00;
+    --P:#2f6fe4; --B:#d9382f; --T:#2a9654;
+    --ok:#1f7a45; --okbg:#e5f4EA; --warn:#9a5b00; --warnbg:#fff3dc; --info:#274c9a; --infobg:#e6eefc;
+    --radius:12px;
   }
   @media (prefers-color-scheme: dark){
-    :root{ --bg:#12151b; --panel:#1b2029; --ink:#e7eaf0; --muted:#98a2b3; --line:#2c3340; --accent:#cbd5e1; --warn:#fbbf24; }
+    :root:not([data-theme="light"]){
+      --bg:#11141a; --panel:#1a1f28; --ink:#e8ebf1; --muted:#9aa5b8; --line:#2d3441; --soft:#232a35;
+      --accent:#c9d4ea; --accent-ink:#11141a; --box:#ffa94d;
+      --ok:#79d39b; --okbg:#173325; --warn:#ffcc66; --warnbg:#3a2d10; --info:#9dbcff; --infobg:#1b2a4a; color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#11141a; --panel:#1a1f28; --ink:#e8ebf1; --muted:#9aa5b8; --line:#2d3441; --soft:#232a35;
+    --accent:#c9d4ea; --accent-ink:#11141a; --box:#ffa94d;
+    --ok:#79d39b; --okbg:#173325; --warn:#ffcc66; --warnbg:#3a2d10; --info:#9dbcff; --infobg:#1b2a4a; color-scheme:dark;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Malgun Gothic",sans-serif}
-  header{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  header h1{font-size:16px;margin:0 12px 0 0}
-  button,label.btn{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
-  button:hover,label.btn:hover{border-color:var(--accent)}
-  button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
-  main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px 16px}
-  @media (max-width:900px){ main{grid-template-columns:1fr} }
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
-  .card h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;letter-spacing:.02em}
-  #stage{position:relative;line-height:0;background:#000;border-radius:8px;overflow:hidden;min-height:120px}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+       padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .wrap{max-width:1240px;margin:0 auto;padding-block:14px 28px}
+  h1{font-size:18px;margin:0}
+  h2{font-size:15px;margin:0 0 10px}
+  button,.btn{font:inherit;min-height:42px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  button:hover,.btn:hover{border-color:var(--accent)}
+  button:focus-visible,.btn:focus-within,summary:focus-visible,#box:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--box);outline-offset:2px}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+  button.big{min-height:52px;padding:12px 22px;font-size:17px}
+  button.small,.btn.small{min-height:34px;padding:4px 12px;font-size:13px}
+  .top{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+  .steps li{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:14px}
+  .steps li b{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--soft);align-items:center;justify-content:center;font-size:12px}
+  .steps li.now{border-color:var(--accent);color:var(--ink);font-weight:600}
+  .steps li.now b{background:var(--accent);color:var(--accent-ink)}
+  .steps li.done{color:var(--ok)}
+  .steps li.done b{background:var(--ok);color:var(--panel)}
+  .banner{border-radius:var(--radius);padding:12px 16px;margin-bottom:12px;font-size:15px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .banner.info{background:var(--infobg);color:var(--info)} .banner.ok{background:var(--okbg);color:var(--ok)} .banner.warn{background:var(--warnbg);color:var(--warn)}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+  @media (max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px;min-width:0}
+  .card + .card{margin-top:14px}
+  .muted{color:var(--muted)} .tiny{font-size:12.5px}
+  #stage{position:relative;line-height:0;background:#0b0d12;border-radius:10px;overflow:hidden;min-height:180px;touch-action:none}
   #view{width:100%;height:auto;display:block}
-  #box{position:absolute;border:2px solid #ff9f1a;background:rgba(255,159,26,.10);cursor:move;touch-action:none}
-  #box .h{position:absolute;width:12px;height:12px;background:#ff9f1a;border:1px solid #fff;border-radius:2px;touch-action:none}
-  #dots{position:absolute;inset:0;pointer-events:none}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
-  .row label{color:var(--muted);font-size:12px}
-  input[type=number]{width:74px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-  select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-  .chips{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}
-  .chip{width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  #box{position:absolute;border:3px solid var(--box);background:rgba(240,140,0,.12);cursor:move;touch-action:none;border-radius:3px}
+  #box .h{position:absolute;width:16px;height:16px;background:var(--box);border:2px solid #fff;border-radius:4px;touch-action:none}
+  #empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(10,12,18,.82);color:#fff;text-align:center;padding:20px;line-height:1.5}
+  #empty .btn,#empty button{background:#fff;color:#111;border-color:#fff}
+  #empty .sub{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .spacer{flex:1}
+  #zoomWrap{margin-top:12px}
+  #zoom{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 4px;min-height:26px}
+  .chip{width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
   .chip.P{background:var(--P)} .chip.B{background:var(--B)} .chip.T{background:var(--T)}
-  .bars .b{display:grid;grid-template-columns:22px 1fr 56px;align-items:center;gap:6px;margin:4px 0}
-  .bars .track{height:14px;background:var(--bg);border-radius:7px;overflow:hidden;border:1px solid var(--line)}
-  .bars .fill{height:100%}
-  .bars .P .fill{background:var(--P)} .bars .B .fill{background:var(--B)} .bars .T .fill{background:var(--T)}
-  .bars .v{text-align:right;font-variant-numeric:tabular-nums}
-  .muted{color:var(--muted)} .warn{color:var(--warn)}
-  .small{font-size:12px}
-  table{border-collapse:collapse;width:100%;font-size:12px}
-  td,th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 8px}
+  .tile{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:var(--soft)}
+  .tile .nm{font-size:13px;color:var(--muted)} .tile .pc{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+  .tile .ci{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tile.P .pc{color:var(--P)} .tile.B .pc{color:var(--B)} .tile.T .pc{color:var(--T)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12.5px;background:var(--soft);color:var(--muted)}
+  .tag.ok{background:var(--okbg);color:var(--ok)} .tag.warn{background:var(--warnbg);color:var(--warn)}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+  td,th{padding:4px 5px;text-align:right;border-bottom:1px solid var(--line)} th{color:var(--muted);font-weight:500}
   th:first-child,td:first-child{text-align:left}
-  #log{max-height:120px;overflow:auto;font-size:12px;color:var(--muted)}
-  #pipHost{min-height:10px}
+  .progress{height:10px;border-radius:6px;background:var(--soft);overflow:hidden;border:1px solid var(--line)}
+  .progress > i{display:block;height:100%;background:var(--accent)}
+  details{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:0 14px}
+  details + details,.card + details{margin-top:14px}
+  summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:revert}
+  details > div{padding:0 0 14px}
+  .field{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .field:first-of-type{border-top:0}
+  .field small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4}
+  input[type=number],select{min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;width:96px}
+  select{width:auto}
+  .coords{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .coords label{font-size:12.5px;color:var(--muted);display:block} .coords input{width:100%}
+  #log{max-height:160px;overflow:auto;font-size:13px;color:var(--muted);line-height:1.6}
+  #toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
+  #toast.show{opacity:1}
+  @media (prefers-reduced-motion: reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
-<header>
-  <h1>바카라 결과 연구 도구</h1>
-  <button id="btnShare" class="primary">① 화면 공유 시작</button>
-  <label class="btn">이미지로 테스트<input id="fileImg" type="file" accept="image/*" hidden></label>
-  <button id="btnPip">② 작은 창 열기</button>
-  <button id="btnExport">세트 CSV 내보내기</button>
-  <label class="btn">CSV 가져오기<input id="fileCsv" type="file" accept=".csv,text/csv" hidden></label>
-  <span class="muted small" id="status">대기 중</span>
-</header>
+<div class="wrap">
 
-<main>
-  <section>
-    <div class="card">
-      <h2>인식 구간 (주황 박스를 끌어서 옮기고, 모서리를 끌어 크기를 바꾸세요)</h2>
-      <div id="stage">
-        <canvas id="view" width="960" height="540"></canvas>
-        <div id="box">
-          <span class="h" data-h="nw" style="left:-7px;top:-7px;cursor:nwse-resize"></span>
-          <span class="h" data-h="n"  style="left:calc(50% - 6px);top:-7px;cursor:ns-resize"></span>
-          <span class="h" data-h="ne" style="right:-7px;top:-7px;cursor:nesw-resize"></span>
-          <span class="h" data-h="e"  style="right:-7px;top:calc(50% - 6px);cursor:ew-resize"></span>
-          <span class="h" data-h="se" style="right:-7px;bottom:-7px;cursor:nwse-resize"></span>
-          <span class="h" data-h="s"  style="left:calc(50% - 6px);bottom:-7px;cursor:ns-resize"></span>
-          <span class="h" data-h="sw" style="left:-7px;bottom:-7px;cursor:nesw-resize"></span>
-          <span class="h" data-h="w"  style="left:-7px;top:calc(50% - 6px);cursor:ew-resize"></span>
+  <div class="top">
+    <h1>바카라 결과 연구 도구</h1>
+    <ol class="steps" id="steps" aria-label="진행 단계">
+      <li id="st1" class="now"><b>1</b>게임 화면 선택</li>
+      <li id="st2"><b>2</b>표 위치 맞추기</li>
+      <li id="st3"><b>3</b>자동 기록</li>
+    </ol>
+  </div>
+
+  <div id="banner" class="banner info" role="status" aria-live="polite">
+    <span id="bannerText">1단계: 게임이 열려 있는 화면을 선택하세요.</span>
+    <span id="bannerBtns"></span>
+  </div>
+  <div id="backupBanner" class="banner warn" hidden>
+    <span id="backupText"></span>
+    <button class="small" id="btnBackupNow">백업 파일 저장</button>
+  </div>
+
+  <div class="grid">
+    <section>
+      <div class="card">
+        <h2>게임 화면과 결과표 위치</h2>
+        <div id="stage">
+          <canvas id="view" width="960" height="540"></canvas>
+          <div id="box" tabindex="0" role="group" aria-label="결과표 인식 구간. 방향키로 이동, Shift+방향키로 10픽셀씩 이동, Ctrl+방향키로 크기 조절">
+            <span class="h" data-h="nw" style="left:-10px;top:-10px;cursor:nwse-resize"></span>
+            <span class="h" data-h="n"  style="left:calc(50% - 8px);top:-10px;cursor:ns-resize"></span>
+            <span class="h" data-h="ne" style="right:-10px;top:-10px;cursor:nesw-resize"></span>
+            <span class="h" data-h="e"  style="right:-10px;top:calc(50% - 8px);cursor:ew-resize"></span>
+            <span class="h" data-h="se" style="right:-10px;bottom:-10px;cursor:nwse-resize"></span>
+            <span class="h" data-h="s"  style="left:calc(50% - 8px);bottom:-10px;cursor:ns-resize"></span>
+            <span class="h" data-h="sw" style="left:-10px;bottom:-10px;cursor:nesw-resize"></span>
+            <span class="h" data-h="w"  style="left:-10px;top:calc(50% - 8px);cursor:ew-resize"></span>
+          </div>
+          <canvas id="dots" style="position:absolute;inset:0;pointer-events:none"></canvas>
+          <div id="empty">
+            <div style="font-size:18px;font-weight:600">게임이 열려 있는 화면을 선택해 주세요</div>
+            <div style="opacity:.85;max-width:420px">버튼을 누르면 크롬이 "공유할 화면"을 물어봅니다. 게임이 열린 탭이나 창을 고르세요.</div>
+            <button class="primary big" id="btnShare">게임 화면 선택하기</button>
+            <div class="sub"><label class="btn small" for="fileImg">캡처 이미지로 먼저 시험해 보기</label></div>
+          </div>
         </div>
-        <canvas id="dots"></canvas>
+        <input id="fileImg" type="file" accept="image/*" hidden>
+
+        <div class="bar">
+          <button id="btnShare2" class="small" hidden>다른 화면 선택</button>
+          <label class="btn small" for="fileImg" id="lblImg2" hidden>이미지로 시험</label>
+          <button id="btnPause" class="small" hidden>일시정지</button>
+          <span class="spacer"></span>
+          <span class="tiny muted">주황 박스: 끌어서 이동 · 모서리를 끌어 크기 조절 · 방향키로 미세 조정</span>
+        </div>
+
+        <div id="zoomWrap" hidden>
+          <div class="tiny muted" style="margin-bottom:4px">박스 안을 확대한 모습 (색 원 안의 글자가 읽힌 결과입니다)</div>
+          <canvas id="zoom"></canvas>
+        </div>
+
+        <details style="margin-top:12px;border:0;padding:0;background:none">
+          <summary style="padding:6px 0;font-weight:500;color:var(--muted)">박스 위치를 숫자로 입력하기</summary>
+          <div class="coords">
+            <label>왼쪽(X)<input id="rx" type="number" min="0"></label>
+            <label>위(Y)<input id="ry" type="number" min="0"></label>
+            <label>너비<input id="rw" type="number" min="10"></label>
+            <label>높이<input id="rh" type="number" min="10"></label>
+          </div>
+          <div class="tiny muted" id="srcInfo" style="margin-top:6px"></div>
+        </details>
       </div>
-      <div class="row">
-        <label>X <input id="rx" type="number" min="0"></label>
-        <label>Y <input id="ry" type="number" min="0"></label>
-        <label>너비 <input id="rw" type="number" min="10"></label>
-        <label>높이 <input id="rh" type="number" min="10"></label>
-        <span class="muted small" id="srcInfo">(원본 해상도 기준 픽셀)</span>
+
+      <details>
+        <summary>고급 설정</summary>
+        <div>
+          <div class="field"><div>비교할 앞 판 수<small>"자동"은 지금까지 진행한 전체 판이 같은 세트를 찾습니다. 직접 지정하면 앞 N판(예: 6, 12, 18)만 비교합니다.</small></div>
+            <div><select id="matchMode"><option value="auto">자동</option><option value="fixed">직접 지정</option></select>
+            <input id="matchLen" type="number" min="1" max="66" value="6" style="width:70px"></div></div>
+          <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
+          <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
+          <div class="field"><div>표를 읽는 간격(초)<small>짧을수록 빨리 읽지만 컴퓨터가 더 바빠집니다. 1초를 권장합니다.</small></div><input id="pollSec" type="number" min="0.5" step="0.5" value="1"></div>
+          <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>기록 보기</summary>
+        <div><div id="log"><span class="muted">아직 기록이 없습니다.</span></div></div>
+      </details>
+    </section>
+
+    <aside>
+      <div id="pipHost">
+        <div class="card" id="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <h2 style="margin:0">지금 상태</h2>
+            <button class="small" id="btnPip">작은 창으로 띄우기</button>
+          </div>
+          <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div>
+
+          <div style="margin-top:12px" class="tiny muted">현재 세트 <b id="curCount" style="color:var(--ink)">0판</b></div>
+          <div class="chips" id="chips"></div>
+
+          <h2 style="margin-top:12px">다음 판 확률 <span class="tiny muted" id="modeInfo" style="font-weight:400"></span></h2>
+          <div class="tiles" id="tiles">
+            <div class="tile P"><div class="nm">플레이어 P</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
+            <div class="tile B"><div class="nm">뱅커 B</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
+            <div class="tile T"><div class="nm">무 T</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
+          </div>
+          <div id="verdict" class="tiny"></div>
+
+          <details style="margin-top:12px;border:0;padding:0;background:none">
+            <summary style="padding:4px 0;font-weight:500;color:var(--muted)">직전 몇 판 패턴으로 본 참고 표</summary>
+            <table id="slide"><thead><tr><th>직전 판 수</th><th>건수</th><th>B</th><th>P</th><th>T</th></tr></thead><tbody></tbody></table>
+          </details>
+
+          <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+            <div class="tiny muted">모은 데이터 <b id="dataCount" style="color:var(--ink)"></b> <span id="goalTxt"></span></div>
+            <div class="progress" style="margin-top:6px"><i id="goalBar" style="width:0%"></i></div>
+          </div>
+          <div class="tiny muted" style="margin-top:10px">확률은 이론값(B 45.9% · P 44.6% · T 9.5%) 근처에서만 움직이는 것이 정상입니다. 건수와 신뢰구간 없이 숫자만 보고 판단하지 마세요.</div>
+        </div>
       </div>
-      <div class="row small muted">박스 안에는 결과표(좌측 하단 격자)만 들어오게 맞추세요. 로그인 정보나 잔액이 보이는 영역은 포함하지 마세요. 인식된 칸은 박스 위에 흰 점으로 표시됩니다.</div>
-    </div>
 
-    <div class="card" style="margin-top:12px">
-      <h2>설정</h2>
-      <div class="row">
-        <label>일치 기준 판 수
-          <select id="matchMode"><option value="auto">자동(지금까지 전체)</option><option value="fixed">직접 지정</option></select>
-          <input id="matchLen" type="number" min="1" max="66" value="6" style="width:60px">
-        </label>
-        <label>예측 시작 판 <input id="startAt" type="number" min="1" max="66" value="6" style="width:60px"></label>
-        <label>최소 일치 세트 수 <input id="minN" type="number" min="1" value="30" style="width:64px"></label>
-        <label>읽기 간격(초) <input id="pollSec" type="number" min="0.5" step="0.5" value="1" style="width:60px"></label>
-        <label>세트로 저장할 최소 판 수 <input id="minLen" type="number" min="1" value="55" style="width:60px"></label>
+      <div class="card">
+        <h2>내 데이터</h2>
+        <div class="bar" style="margin-top:0">
+          <button id="btnExport">백업 파일 저장 (CSV)</button>
+          <label class="btn" for="fileCsv">백업 불러오기</label>
+          <input id="fileCsv" type="file" accept=".csv,text/csv" hidden>
+        </div>
+        <div class="tiny muted" style="margin-top:8px">데이터는 이 컴퓨터의 브라우저에만 저장됩니다. 가끔 백업 파일을 저장해 두세요. 프로그램을 새로 받아도 백업 파일을 불러오면 이어서 쓸 수 있습니다.</div>
       </div>
-      <div class="row small muted">결과표가 비워지면 한 세트가 끝난 것으로 보고, 최소 판 수 이상일 때만 데이터에 저장합니다. 같은 세트는 중복 저장하지 않습니다.</div>
-    </div>
-
-    <div class="card" style="margin-top:12px">
-      <h2>기록</h2>
-      <div id="log"></div>
-    </div>
-  </section>
-
-  <aside>
-    <div id="pipHost">
-    <div class="card" id="panel">
-      <h2>현재 세트 <span class="muted small" id="curInfo"></span></h2>
-      <div class="chips" id="chips"></div>
-
-      <h2 style="margin-top:12px">다음 판 확률 <span class="muted small" id="modeInfo"></span></h2>
-      <div class="bars" id="bars"></div>
-      <div class="small" id="verdict"></div>
-
-      <h2 style="margin-top:12px">직전 k판 패턴 기준(참고)</h2>
-      <table id="slide"><thead><tr><th>k</th><th>건수</th><th>B</th><th>P</th><th>T</th></tr></thead><tbody></tbody></table>
-
-      <div class="small muted" style="margin-top:10px" id="dataInfo"></div>
-      <div class="small muted" style="margin-top:6px">확률은 이론값(B 45.9% / P 44.6% / T 9.5%) 근처에서만 움직이는 것이 정상입니다. 건수와 신뢰구간 없이 숫자만 보고 판단하지 마세요.</div>
-    </div>
-    </div>
-  </aside>
-</main>
+    </aside>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -334,32 +438,38 @@ const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
 let video=null, imgSrc=null, srcW=960, srcH=540, region={x:0.02,y:0.80,w:0.30,h:0.16};
-const cfgKey="bac_cfg_v1", setsKey="bac_sets_v1";
+const cfgKey="bac_cfg_v1", setsKey="bac_sets_v1", backupKey="bac_backup_count_v1";
+const GOAL_SETS=1000, BACKUP_EVERY=10;
+const NAMES={P:"플레이어",B:"뱅커",T:"무"};
 const tracker=new Tracker();
-let timer=null, lastReading=null, pipWin=null;
+let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false;
 
+/* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","pollSec","minLen"];
 function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
     if(c.region) region=c.region;
-    for(const id of ["matchMode","matchLen","startAt","minN","pollSec","minLen"]) if(c[id]!=null) $(id).value=c[id];
-    const s=JSON.parse(localStorage.getItem(setsKey)||"[]"); s.forEach(x=>tracker.addSet(x));
+    for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
+    JSON.parse(localStorage.getItem(setsKey)||"[]").forEach(x=>tracker.addSet(x));
   }catch(e){}
 }
 function saveCfg(){
-  try{
-    const c={region}; for(const id of ["matchMode","matchLen","startAt","minN","pollSec","minLen"]) c[id]=$(id).value;
-    localStorage.setItem(cfgKey, JSON.stringify(c));
-  }catch(e){}
+  try{ const c={region}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
 function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); }catch(e){} }
-function log(msg){
-  const d=document.createElement("div"); d.textContent=new Date().toLocaleTimeString()+"  "+msg;
-  const L=$("log"); L.prepend(d); while(L.childNodes.length>60) L.lastChild.remove();
-}
-const setStatus=t=>$("status").textContent=t;
+function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }catch(e){ return 0; } }
+function markBackup(n){ try{ localStorage.setItem(backupKey, String(n)); }catch(e){} }
 
-/* --- 박스(인식 구간) 표시/조작 --- */
+let toastTimer=null;
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),3200); }
+function log(msg){
+  const L=$("log"); if(L.firstElementChild&&L.firstElementChild.classList.contains("muted")&&!L.firstElementChild.dataset.row) L.textContent="";
+  const d=document.createElement("div"); d.dataset.row="1"; d.textContent=new Date().toLocaleTimeString()+"  "+msg;
+  L.prepend(d); while(L.childNodes.length>80) L.lastChild.remove();
+}
+
+/* --- 박스(인식 구간) --- */
 function clampRegion(){
   region.w=Math.min(1,Math.max(0.01,region.w)); region.h=Math.min(1,Math.max(0.01,region.h));
   region.x=Math.min(1-region.w,Math.max(0,region.x)); region.y=Math.min(1-region.h,Math.max(0,region.y));
@@ -370,20 +480,18 @@ function renderBox(){
   box.style.width=(region.w*100)+"%"; box.style.height=(region.h*100)+"%";
   $("rx").value=Math.round(region.x*srcW); $("ry").value=Math.round(region.y*srcH);
   $("rw").value=Math.round(region.w*srcW); $("rh").value=Math.round(region.h*srcH);
-  $("srcInfo").textContent=`(원본 ${srcW}×${srcH} 기준 픽셀)`;
+  $("srcInfo").textContent=`원본 화면 ${srcW}×${srcH} 기준 픽셀`;
 }
-for(const [id,key,dim] of [["rx","x",srcW],["ry","y",srcH],["rw","w",srcW],["rh","h",srcH]]){
+for(const [id,key] of [["rx","x"],["ry","y"],["rw","w"],["rh","h"]]){
   $(id).addEventListener("change",()=>{
-    const v=Number($(id).value); const dimNow = (key==="x"||key==="w")?srcW:srcH;
-    region[key]=v/dimNow; renderBox(); saveCfg();
+    region[key]=Number($(id).value)/((key==="x"||key==="w")?srcW:srcH); renderBox(); saveCfg();
   });
 }
 let drag=null;
 box.addEventListener("pointerdown", e=>{
-  const handle=e.target.dataset.h||"move";
   const r=stage.getBoundingClientRect();
-  drag={handle, sx:e.clientX, sy:e.clientY, r0:{...region}, W:r.width, H:r.height};
-  box.setPointerCapture(e.pointerId); e.preventDefault();
+  drag={handle:e.target.dataset.h||"move", sx:e.clientX, sy:e.clientY, r0:{...region}, W:r.width, H:r.height};
+  box.setPointerCapture(e.pointerId); box.focus({preventScroll:true}); e.preventDefault();
 });
 box.addEventListener("pointermove", e=>{
   if(!drag) return;
@@ -400,15 +508,21 @@ box.addEventListener("pointermove", e=>{
 });
 const endDrag=()=>{ if(drag){ drag=null; saveCfg(); } };
 box.addEventListener("pointerup", endDrag); box.addEventListener("pointercancel", endDrag);
+// 방향키: 이동 / Shift 10칸 / Ctrl 크기 조절
+box.addEventListener("keydown", e=>{
+  const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!k) return;
+  const step=e.shiftKey?10:1, dx=k[0]*step/srcW, dy=k[1]*step/srcH;
+  if(e.ctrlKey||e.metaKey){ region.w+=dx; region.h+=dy; } else { region.x+=dx; region.y+=dy; }
+  renderBox(); saveCfg(); e.preventDefault();
+});
 
-/* --- 화면 소스: 화면 공유(video) 또는 이미지 파일 --- */
+/* --- 화면 소스 --- */
 function drawFrame(){
-  const src = video && video.readyState>=2 ? video : imgSrc;
-  if(!src) return;
+  const src = video && video.readyState>=2 ? video : imgSrc; if(!src) return false;
   const w = src===video ? video.videoWidth : imgSrc.naturalWidth, h = src===video ? video.videoHeight : imgSrc.naturalHeight;
-  if(!w||!h) return;
+  if(!w||!h) return false;
   if(w!==srcW||h!==srcH){ srcW=w; srcH=h; view.width=w; view.height=h; renderBox(); }
-  vctx.drawImage(src,0,0,w,h);
+  vctx.drawImage(src,0,0,w,h); return true;
 }
 function captureRegion(){
   const sx=Math.round(region.x*srcW), sy=Math.round(region.y*srcH);
@@ -417,33 +531,43 @@ function captureRegion(){
   const c=document.createElement("canvas"); c.width=Math.round(sw*scale); c.height=Math.round(sh*scale);
   const x=c.getContext("2d", {willReadFrequently:true}); x.imageSmoothingQuality="high";
   x.drawImage(view, sx,sy,sw,sh, 0,0,c.width,c.height);
-  return {img:x.getImageData(0,0,c.width,c.height), scale, sx, sy};
+  return {img:x.getImageData(0,0,c.width,c.height), canvas:c, scale, sx, sy};
 }
+const SYMCOL={P:"#2f6fe4",B:"#d9382f",T:"#2a9654"};
 function drawDots(rec, cap){
   dots.width=stage.clientWidth; dots.height=stage.clientHeight;
   dctx.clearRect(0,0,dots.width,dots.height);
   const kx=dots.width/srcW, ky=dots.height/srcH;
   for(const c of rec.cells){
     const X=(cap.sx + c.cx/cap.scale)*kx, Y=(cap.sy + c.cy/cap.scale)*ky;
-    dctx.beginPath(); dctx.arc(X,Y,3,0,Math.PI*2); dctx.fillStyle="#fff"; dctx.fill();
-    dctx.lineWidth=1.5; dctx.strokeStyle={P:"#2f6fe4",B:"#e0413a",T:"#2e9d57"}[c.sym]; dctx.stroke();
+    dctx.beginPath(); dctx.arc(X,Y,4,0,Math.PI*2); dctx.fillStyle="#fff"; dctx.fill();
+    dctx.lineWidth=2; dctx.strokeStyle=SYMCOL[c.sym]; dctx.stroke();
+  }
+}
+function drawZoom(rec, cap){
+  const z=$("zoom"), W=Math.min(cap.canvas.width, 900), H=Math.round(cap.canvas.height*W/cap.canvas.width);
+  z.width=W; z.height=H; const g=z.getContext("2d"); g.drawImage(cap.canvas,0,0,W,H);
+  const k=W/cap.canvas.width; g.textAlign="center"; g.textBaseline="middle";
+  const r=Math.max(7, Math.min(16, Math.sqrt(W*H/Math.max(1,rec.cells.length+6))*0.22));
+  g.font=`700 ${Math.round(r*1.2)}px system-ui,sans-serif`;
+  for(const c of rec.cells){
+    g.beginPath(); g.arc(c.cx*k,c.cy*k,r,0,Math.PI*2); g.fillStyle=SYMCOL[c.sym]; g.fill();
+    g.lineWidth=2; g.strokeStyle="#fff"; g.stroke(); g.fillStyle="#fff"; g.fillText(c.sym,c.cx*k,c.cy*k+1);
   }
 }
 
 /* --- 읽기 루프 --- */
 function tick(){
-  drawFrame();
-  if(!(video&&video.readyState>=2) && !imgSrc) return;
+  if(!drawFrame()) return;
+  if(paused) return;
   const cap=captureRegion(), rec=recognize(cap.img);
-  drawDots(rec, cap);
-  lastReading=rec;
+  drawDots(rec, cap); drawZoom(rec, cap); lastReading=rec;
   tracker.minLen=Number($("minLen").value)||55;
-  const ev=tracker.feed(rec.seq);
-  for(const e of ev){
-    if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); }
+  for(const e of tracker.feed(rec.seq)){
+    if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
     else if(e.type==="duplicate") log("이미 저장된 세트라 건너뜀");
     else if(e.type==="discarded") log(`판 수가 적어(${e.len}판) 저장하지 않음`);
-    else if(e.type==="reset") log("결과표 초기화 감지: 새 세트 시작");
+    else if(e.type==="reset") log("결과표가 비워짐: 새 세트 시작");
     else if(e.type==="newshoe") log("새 세트 시작 감지");
     else if(e.type==="correct") log("인식 결과 보정");
   }
@@ -451,96 +575,138 @@ function tick(){
 }
 function startLoop(){
   clearInterval(timer);
-  const ms=Math.max(300, Number($("pollSec").value)*1000||1000);
-  timer=setInterval(tick, ms); tick();
+  timer=setInterval(tick, Math.max(300, (Number($("pollSec").value)||1)*1000)); tick();
 }
 
-/* --- 표시 --- */
+/* --- 안내 문구 / 단계 --- */
+function setStep(n){
+  [["st1",1],["st2",2],["st3",3]].forEach(([id,i])=>{ const li=$(id); li.className = i<n ? "done" : i===n ? "now" : ""; });
+}
+function setBanner(kind, text, btnHtml){
+  const b=$("banner"); b.className="banner "+kind; $("bannerText").textContent=text; $("bannerBtns").innerHTML=btnHtml||"";
+}
+function updateGuide(){
+  const reading = lastReading && lastReading.cells.length>0;
+  $("empty").hidden = hasSource;
+  for(const id of ["btnShare2","lblImg2","btnPause"]) $(id).hidden = !hasSource;
+  $("zoomWrap").hidden = !hasSource;
+  $("box").style.display = hasSource ? "" : "none";
+  $("btnPause").textContent = paused ? "다시 시작" : "일시정지";
+  const ps=$("panelStatus");
+  if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; return; }
+  if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; return; }
+  if(!reading){
+    setStep(2); setBanner("warn","2단계: 표를 아직 찾지 못했어요. 주황 박스를 결과표(색 원이 모인 격자) 위로 옮겨서 표 안쪽만 덮어 주세요.");
+    ps.className="tag warn"; ps.textContent="표를 찾는 중"; return;
+  }
+  setStep(3);
+  setBanner("ok", `잘 읽고 있어요. 지금 ${tracker.cur.length||lastReading.cells.length}판이 보입니다. 이제 이 창을 그대로 두면 자동으로 기록됩니다.`,
+            pipWin?"":'<button class="small" id="bannerPip">작은 창으로 띄우기</button>');
+  const bp=$("bannerPip"); if(bp) bp.onclick=openPip;
+  ps.className="tag ok"; ps.textContent="기록 중";
+}
+
+/* --- 결과 표시 --- */
 const pct=v=>(v*100).toFixed(1)+"%";
 function render(){
+  updateGuide();
   const cur=tracker.cur, sets=tracker.sets;
   const chips=$("chips"); chips.textContent="";
-  for(const ch of cur.slice(-24)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; chips.append(s); }
-  $("curInfo").textContent=`${cur.length}판 진행`;
+  for(const ch of cur.slice(-26)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; s.title=NAMES[ch]; chips.append(s); }
+  $("curCount").textContent=cur.length+"판";
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
   const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
   const pr=predictPrefix(cur, sets, {length, minN, start});
-  const bars=$("bars"); bars.textContent="";
+  const tiles=$("tiles").children;
   if(pr.observing){
     $("modeInfo").textContent="";
-    bars.innerHTML=`<div class="muted">${pr.need}판까지 관찰 중입니다(현재 ${cur.length}판).</div>`;
-    $("verdict").textContent="";
+    for(const t of tiles){ t.querySelector(".pc").textContent="-"; t.querySelector(".ci").innerHTML="&nbsp;"; }
+    $("verdict").innerHTML=`<span class="tag">지켜보는 중</span> ${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)`;
   }else{
-    $("modeInfo").textContent=`(앞 ${pr.L}판이 같은 세트 ${pr.matched}개)`;
-    for(const sym of ["P","B","T"]){
-      const p=pr.probs[sym], ci=pr.ci?` (${pct(pr.ci[sym][0])}~${pct(pr.ci[sym][1])})`:"";
-      const row=document.createElement("div"); row.className="b "+sym;
-      row.innerHTML=`<b>${sym}</b><div class="track"><div class="fill" style="width:${(p*100).toFixed(1)}%"></div></div><span class="v">${pct(p)}</span>`;
-      row.title=ci; bars.append(row);
-    }
+    $("modeInfo").textContent=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`;
+    ["P","B","T"].forEach((sym,i)=>{
+      tiles[i].querySelector(".pc").textContent=pct(pr.probs[sym]);
+      tiles[i].querySelector(".ci").textContent = pr.ci ? `${pct(pr.ci[sym][0])}~${pct(pr.ci[sym][1])}` : "이론값";
+    });
     const v=pr.verdict;
-    $("verdict").innerHTML=`<span class="${v.ok?'':'warn'}">${v.txt}</span>`+
-      (pr.matched? `<div class="muted">건수 B ${pr.counts.B} · P ${pr.counts.P} · T ${pr.counts.T}</div>`:"");
+    $("verdict").innerHTML=`<span class="tag ${v.ok?"ok":"warn"}">${v.ok?"표본 충분":"표본 부족"}</span> ${v.txt}`+
+      (pr.matched?`<div class="muted" style="margin-top:4px">일치한 과거 세트의 다음 판: B ${pr.counts.B} · P ${pr.counts.P} · T ${pr.counts.T}</div>`:"");
   }
   const tb=$("slide").querySelector("tbody"); tb.textContent="";
   for(const k of [3,4,5,6]){
     const r=predictSliding(cur, sets, k, minN); if(!r) continue;
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td>${k} (${r.pat})</td><td>${r.n}</td><td>${pct(r.probs.B)}</td><td>${pct(r.probs.P)}</td><td>${pct(r.probs.T)}</td>`;
+    tr.innerHTML=`<td>${k}판 (${r.pat})</td><td>${r.n}</td><td>${pct(r.probs.B)}</td><td>${pct(r.probs.P)}</td><td>${pct(r.probs.T)}</td>`;
     if(!r.verdict.ok) tr.className="muted"; tb.append(tr);
   }
-  $("dataInfo").textContent=`누적 데이터: ${sets.length}세트 / ${sets.reduce((a,s)=>a+s.length,0)}판`;
-  if(pipWin){ /* 패널 DOM이 그대로 이동해 있으므로 별도 처리 불필요 */ }
+  const hands=sets.reduce((a,s)=>a+s.length,0);
+  $("dataCount").textContent=`${sets.length}세트 · ${hands}판`;
+  $("goalTxt").textContent=`(목표 ${GOAL_SETS}세트)`;
+  $("goalBar").style.width=Math.min(100,sets.length/GOAL_SETS*100).toFixed(1)+"%";
+  const since=sets.length-lastBackup();
+  const bb=$("backupBanner");
+  if(since>=BACKUP_EVERY){ bb.hidden=false; $("backupText").textContent=`새로 쌓인 세트가 ${since}개예요. 데이터를 잃지 않도록 백업 파일을 저장해 두세요.`; }
+  else bb.hidden=true;
 }
 
 /* --- 버튼 --- */
-$("btnShare").addEventListener("click", async()=>{
+async function chooseScreen(){
   try{
     const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5}, audio:false});
-    video=document.createElement("video"); video.srcObject=stream; video.muted=true; await video.play();
-    imgSrc=null; setStatus("화면 공유 중");
-    stream.getVideoTracks()[0].addEventListener("ended", ()=>{ setStatus("화면 공유 종료"); video=null; });
-    startLoop();
-  }catch(e){ setStatus("화면 공유가 취소되었거나 실패했습니다: "+e.message); }
-});
+    const v=document.createElement("video"); v.srcObject=stream; v.muted=true; await v.play();
+    video=v; imgSrc=null; hasSource=true; paused=false;
+    stream.getVideoTracks()[0].addEventListener("ended", ()=>{ video=null; hasSource=!!imgSrc; toast("화면 공유가 끝났어요. 다시 선택해 주세요."); render(); });
+    startLoop(); toast("화면을 선택했어요. 이제 주황 박스를 표 위에 맞춰 주세요.");
+  }catch(e){
+    setBanner("warn","화면 선택이 취소되었거나 막혔습니다. 다시 시도하려면 '게임 화면 선택하기'를 눌러 주세요.");
+  }
+}
+$("btnShare").addEventListener("click", chooseScreen);
+$("btnShare2").addEventListener("click", chooseScreen);
 $("fileImg").addEventListener("change", e=>{
   const f=e.target.files[0]; if(!f) return;
-  const img=new Image(); img.onload=()=>{ imgSrc=img; video=null; setStatus("이미지 테스트 모드"); startLoop(); };
-  img.src=URL.createObjectURL(f);
+  const img=new Image(); img.onload=()=>{ imgSrc=img; video=null; hasSource=true; paused=false; startLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
+  img.src=URL.createObjectURL(f); e.target.value="";
 });
-$("btnPip").addEventListener("click", async()=>{
-  if(!("documentPictureInPicture" in window)){ setStatus("이 브라우저는 작은 창(PiP)을 지원하지 않습니다. 최신 크롬(116+)을 사용하세요."); return; }
+$("btnPause").addEventListener("click", ()=>{ paused=!paused; render(); });
+async function openPip(){
+  if(!("documentPictureInPicture" in window)){ toast("작은 창은 최신 크롬에서만 열 수 있어요."); return; }
   try{
-    pipWin=await documentPictureInPicture.requestWindow({width:320,height:520});
+    pipWin=await documentPictureInPicture.requestWindow({width:340,height:560});
     for(const sheet of document.styleSheets){ try{ const st=pipWin.document.createElement("style"); st.textContent=[...sheet.cssRules].map(r=>r.cssText).join("\n"); pipWin.document.head.append(st);}catch(e){} }
-    pipWin.document.body.style.margin="0"; pipWin.document.body.style.background=getComputedStyle(document.body).backgroundColor;
-    pipWin.document.body.style.color=getComputedStyle(document.body).color;
-    pipWin.document.documentElement.setAttribute("lang","ko");
-    const host=$("pipHost"), panel=$("panel");
-    pipWin.document.body.append(panel);
-    pipWin.addEventListener("pagehide", ()=>{ host.append(panel); pipWin=null; });
-  }catch(e){ setStatus("작은 창을 열지 못했습니다: "+e.message); }
-});
+    const cs=getComputedStyle(document.body);
+    pipWin.document.body.style.cssText=`margin:0;padding:8px;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
+    const host=$("pipHost"), panel=$("panel"); pipWin.document.body.append(panel);
+    pipWin.addEventListener("pagehide", ()=>{ host.append(panel); pipWin=null; render(); });
+    render();
+  }catch(e){ toast("작은 창을 열지 못했어요: "+e.message); }
+}
+$("btnPip").addEventListener("click", openPip);
+
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
-$("btnExport").addEventListener("click", async()=>{
+async function exportCsv(){
   const lines=["set_id,n,sequence,source"];
   for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},web`);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
-  a.download="sets.csv"; a.click(); log(`CSV 내보냄: ${tracker.sets.length}세트`);
-});
+  a.download=`sets_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  markBackup(tracker.sets.length); log(`백업 저장: ${tracker.sets.length}세트`); toast(`${tracker.sets.length}세트를 백업 파일로 저장했어요`); render();
+}
+$("btnExport").addEventListener("click", exportCsv);
+$("btnBackupNow").addEventListener("click", exportCsv);
 $("fileCsv").addEventListener("change", async e=>{
   const f=e.target.files[0]; if(!f) return;
   const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",");
   const idx=head.indexOf("sequence"); let added=0, bad=0;
-  for(const r of rows){ const seq=(r.split(",")[idx]||"").trim().toUpperCase(); if(/^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; } else bad++; }
-  saveSets(); log(`CSV 가져옴: ${added}세트 추가(형식 오류 ${bad}줄 무시)`); render();
+  for(const r of rows){ const seq=(r.split(",")[idx]||"").trim().toUpperCase(); if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; } else bad++; }
+  saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
+  log(`백업 불러옴: ${added}세트 추가(형식 오류 ${bad}줄 무시)`); toast(`${added}세트를 불러왔어요`); render();
 });
 for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
-$("pollSec").addEventListener("change",()=>{ saveCfg(); if(video||imgSrc) startLoop(); });
-window.addEventListener("resize", ()=>{ if(lastReading){ /* 다음 틱에 점이 다시 그려짐 */ } });
+$("pollSec").addEventListener("change",()=>{ saveCfg(); if(hasSource) startLoop(); });
+window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, state:()=>({tracker, region})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, state:()=>({tracker, region, hasSource})};
 
 loadCfg(); renderBox(); render();
 </script>
