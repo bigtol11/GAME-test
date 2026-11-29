@@ -209,7 +209,7 @@
 <div class="wrap">
 
   <div class="top">
-    <h1>바카라 결과 연구 도구</h1>
+    <h1>바카라 결과 연구 도구 <span id="appVer" class="tiny muted" style="font-weight:400;margin-left:6px" title="화면이 예전 모습이면 Ctrl+F5(또는 Ctrl+Shift+R)로 새로고침하세요"></span></h1>
     <ol class="steps" id="steps" aria-label="진행 단계">
       <li id="st1" class="now"><b>1</b>게임 화면 선택</li>
       <li id="st2"><b>2</b>표 위치 맞추기</li>
@@ -1032,6 +1032,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
+const APP_VERSION="2026-11-29 17:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -2365,6 +2366,7 @@ setInterval(()=>{   // 새 화면이 오래 안 오면 알린다(게임 창이 �
   const st = hasSource && !imgSrc && !paused && (performance.now()-lastFrameTs>6000);
   if(st!==stalled){ stalled=st; try{ render(); }catch(e){ reportError(e); } }
 }, 2000);
+try{ $("appVer").textContent="v"+APP_VERSION; }catch(e){}
 loadMeta(); loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); loadShared(); renderBox(); render(); renderLastSet();
 </script>
 </body>
