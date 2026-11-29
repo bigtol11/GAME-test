@@ -295,7 +295,7 @@
           <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
           <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
           <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
-          <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
+          <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option><option value="replay">세트 일치 추적 (사이트가 같은 세트를 재사용한다는 가정)</option></select></div>
           <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
           <div class="field"><div>한 판 최소 소요 시간(초)<small>직전에 새 판을 읽은 뒤 이 시간 안에 또 판이 늘어나는 읽기는 오인식으로 보고 잠시 보류합니다(빠른 게임은 2초 안팎 권장). 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="2"></div>
@@ -1340,7 +1340,7 @@ function updateGuide(){
 const pct=v=>(v*100).toFixed(1)+"%";
 /* --- 예측 채점: 화면에 나온 확률의 높은 쪽(P/B)을 예측으로 보고 실제 결과와 비교 --- */
 const scoreKey="bac_score_v1";
-function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z()}; }
+function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z(), replay:z()}; }
 let score=emptyScore(), pending=null, marks=[];
 /* --- 세트별 예측 기록 --- */
 const logKey="bac_setlog_v1";
@@ -1353,7 +1353,7 @@ let checkpointDone=false, longWarned=false;
 let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
 function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
 function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
-const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱"};
+const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱", replay:"세트 일치(재사용 가설)"};
 function dominantBasis(by){ let best=null,bn=-1; for(const k in by) if(by[k]>bn){ bn=by[k]; best=k; } return best; }
 function fmtTime(ts){ const d=new Date(ts), z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 function finalizeSet(hands, aborted=false){
@@ -1377,7 +1377,7 @@ function renderLastSet(){
   el.innerHTML=`<div class="hd"><b>방금 끝난 세트 결과</b><span class="muted tiny">${fmtTime(e.end)}</span></div>`+
     `<div class="ln"><span>${e.hands}판 · 예측 ${e.hit+e.miss+e.tie}판${e.partial?` <span class="tag warn">부분 기록</span>`:""}</span><span>맞춤 <b>${e.hit}</b> · 틀림 <b>${e.miss}</b> · 무 ${e.tie}${r.rate!==null?` → <b>${r.text}</b>`:""} <span class="tag ${r.cls}">${r.tag}</span></span></div>`;
 }
-function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
+function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo","replay"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
 function saveScore(){ try{ localStorage.setItem(scoreKey, JSON.stringify(score)); }catch(e){} }
 function sumScore(...ks){ const t={hit:0,miss:0,tie:0}; for(const k of ks){ t.hit+=score[k].hit; t.miss+=score[k].miss; t.tie+=score[k].tie; } return t; }
 function rateInfo(t){
@@ -1396,11 +1396,11 @@ function scoreLine(label,t){
 function renderScore(){
   const el=$("score"); if(!el) return;
   el.innerHTML=`<div class="hd"><b>예측 채점</b><span class="muted tiny">무작위 기대 약 50%</span></div>`+
-    scoreLine("종합 · 과거 데이터 포함", sumScore("bayes"))+scoreLine("종합 · 이 세트만", sumScore("solo"))+scoreLine("앞부분 일치 세트", sumScore("match","pattern"))+scoreLine("기본값(이론)", sumScore("theory"));
+    scoreLine("종합 · 과거 데이터 포함", sumScore("bayes"))+scoreLine("종합 · 이 세트만", sumScore("solo"))+scoreLine("앞부분 일치 세트", sumScore("match","pattern"))+scoreLine("세트 일치(재사용 가설)", sumScore("replay"))+scoreLine("기본값(이론)", sumScore("theory"));
 }
 function renderScoreTable(){
   const el=$("scoreTable"); if(!el) return;
-  const rows=[["종합(6매+본매 베이즈 보정) · 과거 30세트 이상 포함",sumScore("bayes")],["종합(6매+본매 베이즈 보정) · 이 세트만/과거 30세트 미만",sumScore("solo")],["앞부분이 같은 과거 세트 (이전 방식)",sumScore("match")],["직전 패턴 (이전 방식)",sumScore("pattern")],["이전 휴리스틱(이 세트 흐름, 폐기)",sumScore("inset")],["기본값(이론) — 항상 뱅커",sumScore("theory")]];
+  const rows=[["종합(6매+본매 베이즈 보정) · 과거 30세트 이상 포함",sumScore("bayes")],["종합(6매+본매 베이즈 보정) · 이 세트만/과거 30세트 미만",sumScore("solo")],["앞부분이 같은 과거 세트 (이전 방식)",sumScore("match")],["직전 패턴 (이전 방식)",sumScore("pattern")],["세트 일치 추적 (재사용 가설, 일치 세트가 있을 때만)",sumScore("replay")],["이전 휴리스틱(이 세트 흐름, 폐기)",sumScore("inset")],["기본값(이론) — 항상 뱅커",sumScore("theory")]];
   let h='<table><thead><tr><th>기준</th><th>맞춤</th><th>틀림</th><th>무</th><th>적중률</th><th>판정</th></tr></thead><tbody>';
   for(const [l,t] of rows){ const r=rateInfo(t); h+=`<tr><td>${l}</td><td>${t.hit}</td><td>${t.miss}</td><td>${t.tie}</td><td>${r.text}</td><td>${r.tag}</td></tr>`; }
   el.innerHTML=h+"</tbody></table>";
@@ -1562,12 +1562,30 @@ function render(){
         if(r && r.verdict.ok){ basisKey="pattern"; basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; break; }
       }
     }else{               // 자동 / 이 세트만: 단계별 베이즈 보정
-      const usePast = mode==="auto";
+      const usePast = mode==="auto"||mode==="replay";
       bz=predictBayes(cur, usePast?sets:[], kappa, $("useDerived").value!=="off");
       basisKey = (usePast && sets.length>=30) ? "bayes" : "solo";
       probs=bz.probs; v={ok:true,txt:""}; n=bz.nEff;
       const vtxt = bz.nViews>=3 ? "6매·본매·파생길" : "6매·본매";
       basis = usePast && sets.length ? `과거 ${sets.length}세트 + 이 세트 ${cur.length}판을 ${vtxt} 기준으로 종합` : `이 세트 ${cur.length}판만으로 ${vtxt} 기준 계산`;
+    }
+    let replayNote=null;
+    if(mode==="replay"){
+      // 가정: 게임 사이트가 저장된 세트 중 하나를 처음부터 그대로 재사용한다. 지금까지 나온 결과와 처음부터 똑같은 세트만 남기고(후보 좁히기), 그 세트가 이어서 보여 줄 다음 판을 그대로 따른다.
+      const cands=sets.filter(q=>q.length>cur.length && q.startsWith(cur)), m=cands.length;
+      let lp=0; for(const ch of cur) lp+=Math.log(THEORY[ch]); const expc=sets.length*Math.exp(lp), ex=expc<0.01?"<0.01":expc.toFixed(2);
+      if(m>0){
+        const c={B:0,P:0,T:0}; for(const q of cands) c[q[cur.length]]++;
+        probs={B:c.B/m,P:c.P/m,T:c.T/m}; counts=c; n=m; basisKey="replay"; bz=null; v={ok:true,txt:""};
+        basis=`처음부터 ${cur.length}판이 똑같은 세트 ${m}개 (우연히 나올 기대 개수 ${ex}개)`;
+        const rows=cands.slice(0,6).map((q,i)=>`<tr><td>후보 ${i+1}</td><td>${q.length}판</td><td>다음 판들: <b>${q.slice(cur.length,cur.length+8).split("").join(" ")}</b>${q.length-cur.length>8?" …":""}</td></tr>`).join("");
+        $("whyBody").innerHTML=`<div class="muted" style="margin:4px 0">지금까지 ${cur.length}판이 <b>처음부터 똑같은 세트</b>를 모두 찾았습니다. 후보가 한 개로 줄면 그 세트가 이어서 보여 줄 결과가 다음 판 예측입니다. 실제로 맞는지는 '예측 채점'의 <b>${BASIS_LABEL.replay}</b> 줄로 확인하세요.</div><table><thead><tr><th>후보</th><th>길이</th><th>이어지는 결과</th></tr></thead><tbody>${rows}</tbody></table>`;
+        replayNote = m===1
+          ? `일치하는 세트가 1개예요. 그 세트는 다음 판이 ${NAMES[cands[0][cur.length]]}(${cands[0][cur.length]})였어요. 우연히 일치할 기대 개수는 ${ex}개예요(1보다 훨씬 작을 때만 우연이 아닐 가능성이 커요). 사이트가 세트를 반복해 쓸 때만 의미가 있어요.`
+          : `처음부터 똑같은 세트가 ${m}개예요(우연 기대 ${ex}개). 판이 더 쌓이면 후보가 줄어듭니다. 다음 판은 후보들 중 P ${c.P} · B ${c.B} · T ${c.T}개입니다.`;
+      } else {
+        basis=`처음부터 ${cur.length}판이 똑같은 세트 없음(우연 기대 ${ex}개) → 자동 방식으로 계산: `+basis;
+      }
     }
     $("modeInfo").textContent=basis;
     $("pcP").textContent=pct(probs.P); $("pcB").textContent=pct(probs.B); $("pcT").textContent=pct(probs.T);
@@ -1591,6 +1609,8 @@ function render(){
         for(const st of bz.steps){ h+=`<tr${st.n? "":' class="muted"'}><td>${st.kind}</td><td>${st.label}</td><td>${st.n}</td><td>${pct(st.p.P)}</td><td>${pct(st.p.B)}</td><td>${pct(st.p.T)}</td></tr>`; }
         h+=`<tr style="font-weight:700"><td>종합</td><td>${bz.nViews>=3?"6매 × 본매 × 파생길 기하평균":bz.pB?"6매 × 본매 기하평균":"6매만 (본매 아직 없음)"}</td><td>≈${bz.nEff-bz.kappa}</td><td>${pct(bz.probs.P)}</td><td>${pct(bz.probs.B)}</td><td>${pct(bz.probs.T)}</td></tr>`;
         $("whyBody").innerHTML=h+`</tbody></table><div class="muted" style="margin-top:4px">본매 줄의 표본은 "그 모양 뒤에 이어짐/끊김/무"를 센 횟수입니다. 과거 ${sets.length}세트 ${mode==="auto"?"와 이 세트의 앞부분":"없이 이 세트의 앞부분"}만 자료로 씁니다.</div>`;
+      }else if(basisKey==="replay"){
+        note(probs[lead]===1?"ok":"info", replayNote);
       }else{
         const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z);
         if(pv>=0.05) note("info", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐지만, 우연으로도 충분히 나오는 차이예요. (근거 ${n}건)`);
@@ -1602,6 +1622,7 @@ function render(){
       const err=bz?196*Math.sqrt(pl*(1-pl)/Math.max(1,n)):null;
       let nt;
       if(basisKey==="theory") nt="과거 데이터가 부족해 이론 확률을 보여 드려요. 예측이 아니라 기본값이라 숫자가 같습니다.";
+      else if(basisKey==="replay") nt=replayNote;
       else if(bz) nt=`${NAMES[lead]}(${lead})가 가장 높아요 · P·B 차이 ${diff.toFixed(1)}%p (오차 약 ±${err.toFixed(1)}%p). 차이가 작으면 우연 수준입니다.`;
       else nt=`${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요 (근거 ${n}건).`;
       miniState={observing:false, probs:{...probs}, lead, basis, kind:basisKey, note:nt};
