@@ -68,6 +68,18 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
             complete[ordered[i]] = complete[ordered[i]] or complete[seq]
             del seen[seq]
             del complete[seq]
+    # 더 긴 기록의 중간·끝부분과 정확히 같은(40판 이상) 기록은 같은 세트에서 앞쪽 열이 잘려 읽힌 조각이므로 제거
+    K = 40
+    index: dict[str, list[str]] = {}
+    for q in seen:
+        for i in range(0, len(q) - K + 1):
+            index.setdefault(q[i:i + K], []).append(q)
+    for seq in [q for q in list(seen) if len(q) >= K]:
+        if any(o != seq and len(o) > len(seq) and seq in o for o in index.get(seq[:K], [])):
+            stats["superseded"] += 1
+            by_source[seen[seq]] -= 1
+            del seen[seq]
+            del complete[seq]
     out_p.parent.mkdir(parents=True, exist_ok=True)
     with open(out_p, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

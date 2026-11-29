@@ -84,3 +84,18 @@ def test_merge_drops_complete_prefix_of_same_set(tmp_path):
     with open(tmp_path / "o.csv", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     assert [x["sequence"] for x in rows] == [full[:60]]
+
+
+def test_merge_drops_fragment_missing_first_column(tmp_path):
+    """같은 세트인데 앞쪽 한 열(6판)이 잘려 읽힌 조각은 부분 문자열 중복으로 제거한다."""
+    full = gen_sets(1, seed=31)[0]
+    frag = full[6:]
+    with open(tmp_path / "a.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["x", len(frag), frag, "A", 0])
+        w.writerow(["x", len(full), full, "A", 1])
+    r = merge([str(tmp_path / "a.csv")], str(tmp_path / "o.csv"))
+    assert r["unique"] == 1 and r["superseded"] == 1
+    with open(tmp_path / "o.csv", encoding="utf-8") as f:
+        assert [x["sequence"] for x in csv.DictReader(f)] == [full]
