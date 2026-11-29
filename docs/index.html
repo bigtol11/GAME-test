@@ -35,6 +35,10 @@
   button:hover,.btn:hover{border-color:var(--accent)}
   button:focus-visible,.btn:focus-within,summary:focus-visible,#box:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--box);outline-offset:2px}
   button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+  /* 작은 창 버튼: 눈에 띄는 주황 배경 + 진한 글자(밝은·어두운 화면 모두 대비 확보) */
+  #btnPip,#bannerPip{background:#ffb703;color:#1b1400;border-color:#e09500;font-weight:700;box-shadow:0 1px 0 rgba(0,0,0,.18)}
+  #btnPip:hover,#bannerPip:hover{background:#ffc933;border-color:#c98300}
+  #btnPip:focus-visible,#bannerPip:focus-visible{outline:3px solid #1b1400;outline-offset:2px}
   button.big{min-height:52px;padding:12px 22px;font-size:17px}
   button.small,.btn.small{min-height:34px;padding:4px 12px;font-size:13px}
   #btnCap.ok{background:#1f9d57;border-color:#1f9d57;color:#fff;font-weight:600}
@@ -323,7 +327,7 @@
         <div class="card" id="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <h2 style="margin:0">지금 상태</h2>
-            <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" id="btnSound" aria-pressed="true">소리 켜짐</button><button class="small hide-mini" id="btnPip">작은 창으로 띄우기</button></span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" id="btnSound" aria-pressed="true">소리 켜짐</button><button class="small hide-mini" id="btnPip">⧉ 작은 창으로 띄우기</button></span>
           </div>
           <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div> <span class="tiny muted hide-mini">소리는 이 프로그램 탭에서 나요</span>
 
