@@ -127,13 +127,18 @@
   @media (prefers-reduced-motion: reduce){#hero.flash{animation:none}}
   .heroHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
   .heroHead b{font-size:17px}
-  .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 8px}
-  .big{--c:var(--P);border:3px solid var(--line);border-radius:16px;padding:12px 6px 10px;text-align:center;background:var(--soft)}
-  .big.B{--c:var(--B)}
+  .duo{display:grid;grid-template-columns:1fr 1fr .72fr;gap:8px;margin:10px 0 8px}
+  .big{--c:var(--P);border:3px solid var(--line);border-radius:16px;padding:12px 4px 10px;text-align:center;background:var(--soft)}
+  .big.B{--c:var(--B)} .big.T{--c:var(--T)}
+  .big.T .pc{font-size:20px} .big.T .nm{font-size:13px}
   .big .nm{font-size:14px;color:var(--muted);font-weight:600}
-  .big .pc{font-size:40px;font-weight:800;line-height:1.1;color:var(--c);font-variant-numeric:tabular-nums}
+  .duo > *{min-width:0}
+  .big .pc{font-size:28px;font-weight:800;line-height:1.1;color:var(--c);font-variant-numeric:tabular-nums}
   .big.dim .pc{opacity:.7}
-  .big.lead{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel))}
+  .big.lead{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel));animation:leadblink 1s ease-in-out infinite}
+  @keyframes leadblink{0%,100%{border-color:var(--c);box-shadow:0 0 0 0 transparent}50%{border-color:color-mix(in srgb,var(--c) 30%,var(--panel));box-shadow:0 0 16px 3px color-mix(in srgb,var(--c) 60%,transparent)}}
+  @media (prefers-reduced-motion: reduce){.big.lead{animation:none}}
+  .big.T .lead-badge{font-size:11px;padding:1px 6px}
   .lead-badge{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:var(--c);color:#fff;font-size:12.5px;font-weight:700}
   .split{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--soft);border:1px solid var(--line)}
   .split i{display:block;height:100%;transition:width .25s}
@@ -142,9 +147,29 @@
   .tieRow{margin-top:6px;text-align:center;color:var(--muted)} .tieRow b{color:var(--T)}
   .heroNote{margin-top:8px;padding:8px 10px;border-radius:10px;font-size:13.5px;line-height:1.45;background:var(--soft);color:var(--ink)}
   .heroNote.warn{background:var(--warnbg);color:var(--warn)} .heroNote.ok{background:var(--okbg);color:var(--ok)} .heroNote.info{background:var(--infobg);color:var(--info)}
+  .mini .duo{grid-template-columns:1fr 1fr}
+  .mini .big.T{grid-column:1/-1;display:flex;gap:8px;justify-content:center;align-items:baseline;padding:4px 8px}
+  .mini .big.T .pc{font-size:20px} .mini .big.T .lead-badge{margin-top:0}
   .mini .big .pc{font-size:32px} .mini .big{padding:8px 4px;border-radius:14px} .mini .heroNote{font-size:12.5px;padding:6px 8px}
   .mini #hero{padding:8px;margin-top:8px} .mini .heroHead b{font-size:15px}
   .mini .tiles{gap:6px;margin:4px 0 6px}
+  .plate{--cell:26px;display:grid;grid-auto-flow:column;grid-template-rows:repeat(6,var(--cell));gap:3px;margin:6px 0 4px;overflow-x:auto;padding:2px 6px 8px 2px}
+  .mini .plate{--cell:22px;gap:2px}
+  .cell{position:relative;width:var(--cell);height:var(--cell);border-radius:50%;background:var(--soft);border:1px solid var(--line);color:#fff;font-size:calc(var(--cell)*.46);font-weight:700;display:flex;align-items:center;justify-content:center}
+  .cell.P{background:var(--P);border-color:var(--P)} .cell.B{background:var(--B);border-color:var(--B)} .cell.T{background:var(--T);border-color:var(--T)}
+  .cell.last{outline:2px solid var(--ink);outline-offset:1px}
+  .cell.next{border:2px dashed var(--box);background:transparent;color:var(--box);animation:nextblink 1s ease-in-out infinite}
+  @keyframes nextblink{50%{opacity:.3}}
+  @media (prefers-reduced-motion: reduce){.cell.next{animation:none}}
+  .mk{position:absolute;right:-5px;bottom:-5px;width:calc(var(--cell)*.52);height:calc(var(--cell)*.52);border-radius:50%;font-size:calc(var(--cell)*.36);line-height:calc(var(--cell)*.52);text-align:center;color:#fff;font-style:normal;border:1px solid var(--panel)}
+  .mk.hit{background:#1f9d55} .mk.miss{background:#c0392b} .mk.tie{background:#7b8794} .mk.th{opacity:.5}
+  .scoreBox{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--panel);font-size:13px}
+  .scoreBox .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+  .scoreBox .ln{display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:4px 0;border-top:1px dashed var(--line)}
+  .scoreBox .ln b{font-variant-numeric:tabular-nums}
+  .mini .scoreBox{font-size:12px;padding:6px 8px;margin-top:8px}
+  .dingTag{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;opacity:0;transition:opacity .15s}
+  .dingTag.on{opacity:1}
   .mini .tile{padding:7px 3px;border-radius:10px}
   .mini .tile .nm{font-size:12px} .mini .tile .pc{font-size:23px} .mini .tile .ci{font-size:10.5px}
   .mini .chip{width:19px;height:19px;font-size:10.5px}
@@ -245,7 +270,7 @@
           <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
           <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
           <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
-          <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리가 안 나면 크롬 탭의 소리 차단 여부와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="60" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
+          <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
         </div>
       </details>
@@ -263,25 +288,27 @@
             <h2 style="margin:0">지금 상태</h2>
             <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" id="btnSound" aria-pressed="true">소리 켜짐</button><button class="small hide-mini" id="btnPip">작은 창으로 띄우기</button></span>
           </div>
-          <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div>
+          <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div> <span class="tiny muted hide-mini">소리는 이 프로그램 탭에서 나요</span>
 
           <div style="margin-top:10px" class="tiny muted">현재 세트 <b id="curCount" style="color:var(--ink)">0판</b></div>
-          <div class="chips" id="chips"></div>
+          <div class="plate" id="plate" aria-label="현재 세트 결과표(게임 화면과 같은 순서)"></div>
           <div class="legend tiny muted"><span><i style="background:var(--P)"></i>플레이어 P</span><span><i style="background:var(--B)"></i>뱅커 B</span><span><i style="background:var(--T)"></i>무 T</span></div>
+          <div class="tiny muted hide-mini">위에서 아래로 6칸, 다음 줄로 이어집니다(게임 화면과 같음). 깜박이는 점선 칸이 다음 판 자리입니다. 작은 ✓/✗ 표시는 그 판에 대한 예측이 맞았는지 보여 줍니다(연한 표시는 기본값 기준).</div>
           <div class="tiny muted" id="ageInfo"></div>
           <div class="tiny muted hide-mini" id="perfInfo"></div>
 
           <div id="hero">
-            <div class="heroHead"><b id="heroNo">다음 판 확률</b><span class="muted tiny" id="modeInfo"></span></div>
+            <div class="heroHead"><b id="heroNo">다음 판 확률</b><span class="dingTag" id="dingTag" aria-hidden="true">띵동</span><span class="muted tiny" id="modeInfo"></span></div>
             <div class="duo">
               <div class="big P" id="bigP"><div class="nm">플레이어 P</div><div class="pc" id="pcP">-</div><div class="lead-badge" id="bdP" hidden>▲ 더 높음</div></div>
               <div class="big B" id="bigB"><div class="nm">뱅커 B</div><div class="pc" id="pcB">-</div><div class="lead-badge" id="bdB" hidden>▲ 더 높음</div></div>
+              <div class="big T" id="bigT"><div class="nm">무 T</div><div class="pc" id="pcT">-</div><div class="lead-badge" id="bdT" hidden>▲</div></div>
             </div>
             <div class="split" id="split" aria-hidden="true"><i id="spP" style="width:50%"></i><i id="spB" style="width:50%"></i></div>
             <div class="tiny muted splitTxt" id="splitTxt"></div>
-            <div class="tieRow tiny">무 T <b id="pcT">-</b></div>
             <div id="heroNote" class="heroNote info">게임 화면을 선택하면 여기에 다음 판 확률이 표시됩니다.</div>
           </div>
+          <div class="scoreBox" id="score"></div>
           <div id="verdict" class="tiny muted" style="margin-top:6px"></div>
 
           <details class="hide-mini" style="margin-top:12px;border:0;padding:0;background:none">
@@ -339,6 +366,12 @@
       <h2>플레이어 · 뱅커 · 무 비율 (검은 선이 이론값)</h2>
       <div class="cmp" id="dBars"></div>
       <div id="dVerdict" class="banner info" style="margin-top:14px"></div>
+    </div>
+    <div class="card">
+      <h2>예측 채점 기록</h2>
+      <div class="tiny muted" style="margin-bottom:8px">판마다 화면에 나온 확률에서 더 높은 쪽(P 또는 B)을 "예측"으로 보고, 실제 결과와 비교한 누적 기록입니다. 무(T)가 나오면 맞춤도 틀림도 아니고 따로 셉니다. 무작위로 찍으면 약 50% 안팎이 나오는 것이 정상입니다.</div>
+      <div id="scoreTable"></div>
+      <div class="bar"><button class="small" id="btnScoreReset">채점 기록 지우기</button></div>
     </div>
     <div class="card">
       <h2>백업과 관리</h2>
@@ -696,7 +729,7 @@ function drawZoom(rec, cap){
 }
 
 /* --- 알림 소리 '띵동' (파일 없이 브라우저가 직접 만든다) --- */
-let audioCtx=null;
+let audioCtx=null, dingTimer=null;
 function getAudio(){
   if(!audioCtx){ try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
   if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
@@ -704,7 +737,8 @@ function getAudio(){
 }
 function ding(){
   const ac=getAudio(); if(!ac) return;
-  const vol=Math.min(1, Math.max(0, (Number($("soundVol").value)||0)/100))*0.5; if(vol<=0) return;
+  const vol=Math.min(1, Math.max(0, (Number($("soundVol").value)||0)/100))*0.9; if(vol<=0) return;
+  const tg=$("dingTag"); if(tg){ tg.classList.add("on"); clearTimeout(dingTimer); dingTimer=setTimeout(()=>tg.classList.remove("on"),1800); }
   const t=ac.currentTime;
   const tone=(freq,at,dur)=>{
     const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.value=freq; o.connect(g); g.connect(ac.destination);
@@ -732,9 +766,18 @@ function process(){
   { const d=cap.img.data; let sum=0,n=0; for(let i=0;i<d.length;i+=64){ sum+=d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11; n++; } rec.lum=n?sum/n:0; rec.size=cap.img.width+"x"+cap.img.height; }
   lastReading=rec;
   if(show){ drawDots(rec, cap); drawZoom(rec, cap); }
+  const evs=applyReading(rec);
+  procMs=performance.now()-now; runCount++;
+  if(evs.length || rec.seq!==lastSeqShown || now-lastRender>1000){ lastSeqShown=rec.seq; lastRender=now; render(); }
+}
+
+/* 읽은 결과표 한 장을 반영: 세트 추적, 소리, 채점, 기록 */
+function applyReading(rec){
   tracker.minLen=Number($("minLen").value)||55;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq);
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ marks=[]; pending=null; } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
     if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
@@ -745,8 +788,7 @@ function process(){
     else if(e.type==="newshoe") log("새 세트 시작 감지");
     else if(e.type==="correct") log("인식 결과 보정");
   }
-  procMs=performance.now()-now; runCount++;
-  if(evs.length || rec.seq!==lastSeqShown || now-lastRender>1000){ lastSeqShown=rec.seq; lastRender=now; render(); }
+  return evs;
 }
 function stopLive(){
   if(liveReader){ try{ liveReader.cancel(); }catch(e){} liveReader=null; }
@@ -791,6 +833,60 @@ function updateGuide(){
 
 /* --- 결과 표시 --- */
 const pct=v=>(v*100).toFixed(1)+"%";
+/* --- 예측 채점: 화면에 나온 확률의 높은 쪽(P/B)을 예측으로 보고 실제 결과와 비교 --- */
+const scoreKey="bac_score_v1";
+function emptyScore(){ return {match:{hit:0,miss:0,tie:0}, pattern:{hit:0,miss:0,tie:0}, theory:{hit:0,miss:0,tie:0}}; }
+let score=emptyScore(), pending=null, marks=[];
+function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory) score=o; }catch(e){} }
+function saveScore(){ try{ localStorage.setItem(scoreKey, JSON.stringify(score)); }catch(e){} }
+function sumScore(...ks){ const t={hit:0,miss:0,tie:0}; for(const k of ks){ t.hit+=score[k].hit; t.miss+=score[k].miss; t.tie+=score[k].tie; } return t; }
+function rateInfo(t){
+  const n=t.hit+t.miss; if(!n) return {n, rate:null, text:"-", tag:"기록 없음", cls:""};
+  const rate=t.hit/n, ci=wilson(t.hit,n);
+  let tag="우연 수준", cls="";
+  if(n<30){ tag="표본 적음"; cls="warn"; }
+  else if(ci[0]>0.5){ tag="기대보다 높음 · 검증 필요"; cls="ok"; }
+  else if(ci[1]<0.5){ tag="기대보다 낮음"; cls="warn"; }
+  return {n, rate, text:(rate*100).toFixed(1)+"%", tag, cls};
+}
+function scoreLine(label,t){
+  const r=rateInfo(t);
+  return `<div class="ln"><span>${label}</span><span>맞춤 <b>${t.hit}</b> · 틀림 <b>${t.miss}</b> · 무 ${t.tie}${r.rate!==null?` → <b>${r.text}</b>`:""} <span class="tag ${r.cls}">${r.tag}</span></span></div>`;
+}
+function renderScore(){
+  const el=$("score"); if(!el) return;
+  el.innerHTML=`<div class="hd"><b>예측 채점</b><span class="muted tiny">무작위 기대 약 50%</span></div>`+
+    scoreLine("과거 데이터 기준", sumScore("match","pattern"))+scoreLine("기본값(이론) 기준", sumScore("theory"));
+}
+function renderScoreTable(){
+  const el=$("scoreTable"); if(!el) return;
+  const rows=[["일치 세트 기준 (앞부분이 같은 과거 세트)",sumScore("match")],["직전 패턴 기준 (직전 k판이 같았던 경우)",sumScore("pattern")],["과거 데이터 기준 합계",sumScore("match","pattern")],["기본값(이론) 기준 — 항상 뱅커",sumScore("theory")]];
+  let h='<table><thead><tr><th>기준</th><th>맞춤</th><th>틀림</th><th>무</th><th>적중률</th><th>판정</th></tr></thead><tbody>';
+  for(const [l,t] of rows){ const r=rateInfo(t); h+=`<tr><td>${l}</td><td>${t.hit}</td><td>${t.miss}</td><td>${t.tie}</td><td>${r.text}</td><td>${r.tag}</td></tr>`; }
+  el.innerHTML=h+"</tbody></table>";
+}
+function resolvePending(){
+  const res=tracker.cur[pending.len]; if(!res){ pending=null; return; }
+  const o = res==="T" ? "tie" : (res===pending.lead ? "hit" : "miss");
+  score[pending.basis][o]++; marks[pending.len]={o, basis:pending.basis}; saveScore(); pending=null;
+}
+function renderPlate(cur){
+  const plate=$("plate"), mini=$("panel").classList.contains("mini");
+  const cols=Math.max(mini?10:11, Math.ceil((cur.length+1)/6));
+  plate.style.gridTemplateColumns=`repeat(${cols}, var(--cell))`; plate.textContent="";
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<cols*6;i++){
+    const d=document.createElement("div");
+    if(i<cur.length){
+      d.className="cell "+cur[i]+(i===cur.length-1?" last":""); d.textContent=cur[i]; d.title=`${i+1}판 ${NAMES[cur[i]]}`;
+      const m=marks[i];
+      if(m){ const k=document.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":""); d.append(k); }
+    }else if(i===cur.length){ d.className="cell next"; d.textContent="?"; d.title=`${i+1}판째(다음 판 자리)`; }
+    else d.className="cell";
+    frag.append(d);
+  }
+  plate.append(frag);
+}
 let lastHeroLen=0;
 function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
   const x=Math.abs(z)/Math.SQRT2, t=1/(1+0.5*x);
@@ -799,29 +895,28 @@ function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
 function render(){
   updateGuide();
   const cur=tracker.cur, sets=tracker.sets;
-  const chips=$("chips"); chips.textContent="";
-  const maxChips=$("panel").classList.contains("mini")?14:26;
-  for(const ch of cur.slice(-maxChips)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; s.title=NAMES[ch]; chips.append(s); }
+  renderPlate(cur);
   $("curCount").textContent=cur.length+"판";
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
   const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
   const pr=predictPrefix(cur, sets, {length, minN, start});
   const heroEl=$("hero");
   $("heroNo").textContent = cur.length ? `다음 판 확률 (${cur.length+1}판째)` : "다음 판 확률";
-  const setLead=(who)=>{ for(const k of ["P","B"]){ $("big"+k).classList.toggle("lead", k===who); $("big"+k).classList.toggle("dim", !who); $("bd"+k).hidden = k!==who; } };
+  const setLead=(who)=>{ for(const k of ["P","B","T"]){ $("big"+k).classList.toggle("lead", k===who); $("big"+k).classList.toggle("dim", !who); $("bd"+k).hidden = k!==who; } };
   const note=(kind,text)=>{ const n=$("heroNote"); n.className="heroNote "+kind; n.textContent=text; };
   if(pr.observing){
     $("modeInfo").textContent="";
     $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
     setLead(null); $("spP").style.width=$("spB").style.width="50%"; $("splitTxt").textContent="";
+    pending=null;
     note("info", cur.length ? `${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)` : "게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
     $("verdict").textContent="";
   }else{
-    let basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs=pr.probs, v=pr.verdict, counts=pr.counts, n=pr.matched;
+    let basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs=pr.probs, v=pr.verdict, counts=pr.counts, n=pr.matched, basisKey="match";
     if(!v.ok){   // 앞부분이 같은 세트가 부족하면: 직전 8판 → 3판이 같은 모든 경우로 대체
       for(let k=8;k>=3;k--){
         const r=predictSliding(cur, sets, k, minN);
-        if(r && r.verdict.ok){ basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; break; }
+        if(r && r.verdict.ok){ basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; basisKey="pattern"; break; }
       }
     }
     $("modeInfo").textContent=basis;
@@ -829,17 +924,19 @@ function render(){
     const share=probs.P/(probs.P+probs.B);
     $("spP").style.width=(share*100).toFixed(1)+"%"; $("spB").style.width=((1-share)*100).toFixed(1)+"%";
     $("splitTxt").textContent=`무 제외 비율  P ${(share*100).toFixed(1)} : B ${((1-share)*100).toFixed(1)}`;
+    pending={len:cur.length, lead: probs.P>=probs.B?"P":"B", basis: v.ok?basisKey:"theory"};
     if(!v.ok){
       setLead(null);
       note("warn", `아직 비교할 과거 데이터가 부족해서 이론 확률을 보여 드려요. 예측이 아니라 기본값이라 판이 바뀌어도 숫자가 같습니다. (${v.txt})`);
     }else{
-      const lead=probs.P>=probs.B?"P":"B"; setLead(lead);
+      const lead=["P","B","T"].reduce((a,k)=>probs[k]>probs[a]?k:a,"B"); setLead(lead);
       const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z), diff=Math.abs(probs.P-probs.B)*100;
       if(pv>=0.05) note("info", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐지만, 우연으로도 충분히 나오는 차이예요. (근거 ${n}건)`);
       else note("ok", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요. (근거 ${n}건, p=${pv<0.001?"<0.001":pv.toFixed(3)}) 패턴 수가 많아 우연일 수 있으니 검증 전에는 참고만 하세요.`);
     }
     $("verdict").textContent = n ? `그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}` : "";
   }
+  renderScore();
   if(cur.length!==lastHeroLen){ lastHeroLen=cur.length; if(cur.length){ heroEl.classList.remove("flash"); void heroEl.offsetWidth; heroEl.classList.add("flash"); } }
   const tb=$("slide").querySelector("tbody"); tb.textContent="";
   for(const k of [3,4,5,6]){
@@ -929,7 +1026,13 @@ $("fileCsv").addEventListener("change", async e=>{
 for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
-$("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); });
+$("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn();
+let scoreResetTimer=null;
+$("btnScoreReset").onclick=()=>{
+  const b=$("btnScoreReset");
+  if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="정말 지우기 (한 번 더 누르세요)"; clearTimeout(scoreResetTimer); scoreResetTimer=setTimeout(()=>{ b.dataset.arm=""; b.textContent="채점 기록 지우기"; },4000); return; }
+  score=emptyScore(); marks=[]; saveScore(); b.dataset.arm=""; b.textContent="채점 기록 지우기"; renderScoreTable(); render(); toast("채점 기록을 지웠어요.");
+}; saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); });
 $("btnSoundTest").addEventListener("click", ()=>ding());
 renderSoundBtn();
 window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
@@ -1030,6 +1133,7 @@ function renderData(){
   for(const q of sets){ hands+=q.length; mn=Math.min(mn,q.length); mx=Math.max(mx,q.length); for(const c of q) counts[c]++; }
   $("dSets").textContent=sets.length; $("dHands").textContent=hands.toLocaleString();
   $("dLen").textContent=sets.length?`${mn}~${mx}`:"-";
+  renderScoreTable();
   const bars=$("dBars"); bars.textContent="";
   for(const sym of ["P","B","T"]){
     const obs=hands?counts[sym]/hands:0, th=THEORY[sym], max=0.6;
@@ -1064,14 +1168,14 @@ render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
   el.textContent = lastGrowTs ? `새 결과를 읽은 지 ${Math.max(0,Math.round((Date.now()-lastGrowTs)/1000))}초 지났어요` : "";
 }
 setInterval(updateAge, 1000);
-loadCfg(); renderBox(); render();
+loadCfg(); loadScore(); renderBox(); render();
 </script>
 </body>
 </html>
