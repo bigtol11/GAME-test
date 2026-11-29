@@ -47,7 +47,7 @@ pip install -r requirements.txt
 
 ## 실시간 화면 프로그램 (크롬, 설치 없음)
 
-`web/index.html` 을 크롬으로 열면 됩니다(더블클릭).
+`docs/index.html` 을 크롬으로 열면 됩니다(더블클릭).
 
 1. **① 화면 공유 시작** → 게임이 열려 있는 탭/창을 선택합니다.
 2. 미리보기 위의 **주황 박스**를 끌어서 결과표 위치에 맞추고, 모서리/변을 끌어 크기를 조절합니다(숫자 입력으로 미세 조정도 가능).
@@ -62,3 +62,7 @@ pip install -r requirements.txt
 - 일치 세트가 최소 개수 미만이면 이론 확률을 표시하고 "표본 부족"이라고 알립니다.
 - 직전 k판 패턴 기준(참고): 모든 세트의 모든 위치에서 같은 k판 뒤의 분포.
 - **이미지로 테스트**: 화면 공유 없이 캡처 이미지로 인식·박스 위치를 미리 확인할 수 있습니다.
+
+### 링크로 열기 (GitHub Pages)
+저장소 → Settings → Pages → Source: "Deploy from a branch" → Branch: `claude/greeting-uqlwty`(병합 후에는 `main`), 폴더 `/docs` → Save.
+1~2분 뒤 `https://<사용자이름>.github.io/GAME-test/` 주소로 크롬에서 바로 열립니다(이 주소는 누구나 접속할 수 있습니다. 프로그램은 사용자 PC 안에서만 동작하고 데이터를 서버로 보내지 않습니다).
