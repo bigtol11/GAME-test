@@ -1081,13 +1081,19 @@ function mergeUnique(lists){
   const seen=new Set(), all=[]; for(const l of lists) for(const q of l) if(!seen.has(q)){ seen.add(q); all.push(q); }
   const sorted=[...all].sort(), drop=new Set();
   for(let i=0;i<sorted.length-1;i++){ const a=sorted[i]; if(a.length>=40 && sorted[i+1].startsWith(a)) drop.add(a); }
+  // 더 긴 세트의 중간·끝부분과 정확히 같은(40판 이상) 기록 = 같은 세트에서 앞쪽 열이 잘려 읽힌 조각 → 제거 (2만 세트 이하일 때)
+  if(all.length<=20000){
+    const K=40, idx=new Map();
+    for(const q of all){ if(drop.has(q)) continue; for(let i=0;i+K<=q.length;i++){ const g=q.substr(i,K), l=idx.get(g); if(l) l.push(q); else idx.set(g,[q]); } }
+    for(const q of all){ if(q.length<K||drop.has(q)) continue; const l=idx.get(q.slice(0,K)); if(l && l.some(o=>o.length>q.length && o.includes(q))) drop.add(q); }
+  }
   return all.filter(q=>!drop.has(q));
 }
 function allSets(){
   if(mergedCache && mergedLen===tracker.sets.length) return mergedCache;
   mergedLen=tracker.sets.length;
   const useS = $("useShared") && $("useShared").value!=="off";
-  return mergedCache = useS && sharedSets.length ? mergeUnique([tracker.sets, sharedSets]) : tracker.sets;
+  return mergedCache = useS && sharedSets.length ? mergeUnique([tracker.sets, sharedSets]) : mergeUnique([tracker.sets]);
 }
 const incKey="bac_incomplete_v1";
 function saveSets(){ mergedCache=null; try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
