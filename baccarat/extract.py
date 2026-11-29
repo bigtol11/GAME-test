@@ -139,6 +139,17 @@ def _extract_blobs(img: np.ndarray, path: str = "") -> Extraction:
     return res
 
 
+def _dominant_area(areas: np.ndarray) -> float:
+    """원 한 개의 면적 추정: 면적 가중 최빈값(작은 노이즈 조각이 많아도, 붙은 덩어리가 섞여도 견딤)."""
+    best, best_w = float(np.median(areas)), -1.0
+    for a in areas:
+        members = areas[(areas >= 0.75 * a) & (areas <= 1.33 * a)]
+        w = float(members.sum())
+        if w > best_w:
+            best_w, best = w, float(np.median(members))
+    return best
+
+
 def _centers(vals: list[float], gap: float) -> list[float]:
     vals = sorted(vals)
     groups = [[vals[0]]]
@@ -181,8 +192,8 @@ def extract_lattice(img: np.ndarray, path: str = "") -> Extraction:
     if len(blobs) < 3:
         res.warnings.append("원을 찾지 못했습니다(표 영역이 맞는지 확인).")
         return res
-    areas = np.array([b[2] for b in blobs])
-    single = float(np.percentile(areas, 25)) if len(areas) >= 4 else float(areas.min())
+    areas = np.array([b[2] for b in blobs], dtype=float)
+    single = _dominant_area(areas)
     clean = [b for b in blobs if 0.6 * single <= b[2] <= 1.6 * single]
     if len(clean) < 3:
         clean = blobs
@@ -191,6 +202,13 @@ def extract_lattice(img: np.ndarray, path: str = "") -> Extraction:
     ys = _centers([b[1] for b in clean], diam * 0.6)
     x0, px = _lattice_axis(xs)
     y0, py = _lattice_axis(ys)
+    # 세트 초반에는 열/행이 하나뿐이라 간격을 못 구할 수 있다: 칸은 정사각 격자이므로 서로 보완
+    if px <= 0 and py > 0:
+        px = py
+    elif py <= 0 and px > 0:
+        py = px
+    elif px <= 0 and py <= 0:
+        px = py = diam * 1.2
     if px <= 0 or py <= 0:
         res.warnings.append("격자 간격을 추정하지 못했습니다.")
         return res
@@ -214,9 +232,28 @@ def extract_lattice(img: np.ndarray, path: str = "") -> Extraction:
             if counts[sym] >= min_cnt:
                 cells.append(Cell(sym, c - c_min, r - r_min, cx, cy))
     cells.sort(key=lambda c: (c.col, c.row))
-    res.cells = cells
+    kept, dropped = _contiguous(cells)
+    if dropped:
+        res.warnings.append(f"빈 칸 뒤의 {dropped}칸은 노이즈로 보고 제외")
+    res.cells = kept
     res.warnings.append("격자(lattice) 모드로 인식")
     return res
+
+
+def _contiguous(cells: list[Cell]) -> tuple[list[Cell], int]:
+    """표는 위->아래, 왼->오른쪽 순서로 빈칸 없이 채워진다. 첫 빈칸 이후는 제외."""
+    if not cells:
+        return cells, 0
+    occupied = {(c.col, c.row) for c in cells}
+    c0 = min(c.col for c in cells)
+    kept = []
+    col, row = c0, 0
+    while (col, row) in occupied:
+        kept.append(next(c for c in cells if (c.col, c.row) == (col, row)))
+        row += 1
+        if row == ROWS:
+            row, col = 0, col + 1
+    return kept, len(cells) - len(kept)
 
 
 def crop_region(img: np.ndarray, region: tuple[float, float, float, float] | None) -> np.ndarray:

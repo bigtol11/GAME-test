@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>바카라 결과 연구 도구</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --ink:#1c2230; --muted:#667085; --line:#d9dde5;
+    --P:#2f6fe4; --B:#e0413a; --T:#2e9d57; --accent:#334155; --warn:#b45309;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#12151b; --panel:#1b2029; --ink:#e7eaf0; --muted:#98a2b3; --line:#2c3340; --accent:#cbd5e1; --warn:#fbbf24; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Malgun Gothic",sans-serif}
+  header{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  header h1{font-size:16px;margin:0 12px 0 0}
+  button,label.btn{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
+  button:hover,label.btn:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px 16px}
+  @media (max-width:900px){ main{grid-template-columns:1fr} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .card h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  #stage{position:relative;line-height:0;background:#000;border-radius:8px;overflow:hidden;min-height:120px}
+  #view{width:100%;height:auto;display:block}
+  #box{position:absolute;border:2px solid #ff9f1a;background:rgba(255,159,26,.10);cursor:move;touch-action:none}
+  #box .h{position:absolute;width:12px;height:12px;background:#ff9f1a;border:1px solid #fff;border-radius:2px;touch-action:none}
+  #dots{position:absolute;inset:0;pointer-events:none}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .row label{color:var(--muted);font-size:12px}
+  input[type=number]{width:74px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+  select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+  .chips{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}
+  .chip{width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  .chip.P{background:var(--P)} .chip.B{background:var(--B)} .chip.T{background:var(--T)}
+  .bars .b{display:grid;grid-template-columns:22px 1fr 56px;align-items:center;gap:6px;margin:4px 0}
+  .bars .track{height:14px;background:var(--bg);border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+  .bars .fill{height:100%}
+  .bars .P .fill{background:var(--P)} .bars .B .fill{background:var(--B)} .bars .T .fill{background:var(--T)}
+  .bars .v{text-align:right;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)} .warn{color:var(--warn)}
+  .small{font-size:12px}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  td,th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  #log{max-height:120px;overflow:auto;font-size:12px;color:var(--muted)}
+  #pipHost{min-height:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>바카라 결과 연구 도구</h1>
+  <button id="btnShare" class="primary">① 화면 공유 시작</button>
+  <label class="btn">이미지로 테스트<input id="fileImg" type="file" accept="image/*" hidden></label>
+  <button id="btnPip">② 작은 창 열기</button>
+  <button id="btnExport">세트 CSV 내보내기</button>
+  <label class="btn">CSV 가져오기<input id="fileCsv" type="file" accept=".csv,text/csv" hidden></label>
+  <span class="muted small" id="status">대기 중</span>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>인식 구간 (주황 박스를 끌어서 옮기고, 모서리를 끌어 크기를 바꾸세요)</h2>
+      <div id="stage">
+        <canvas id="view" width="960" height="540"></canvas>
+        <div id="box">
+          <span class="h" data-h="nw" style="left:-7px;top:-7px;cursor:nwse-resize"></span>
+          <span class="h" data-h="n"  style="left:calc(50% - 6px);top:-7px;cursor:ns-resize"></span>
+          <span class="h" data-h="ne" style="right:-7px;top:-7px;cursor:nesw-resize"></span>
+          <span class="h" data-h="e"  style="right:-7px;top:calc(50% - 6px);cursor:ew-resize"></span>
+          <span class="h" data-h="se" style="right:-7px;bottom:-7px;cursor:nwse-resize"></span>
+          <span class="h" data-h="s"  style="left:calc(50% - 6px);bottom:-7px;cursor:ns-resize"></span>
+          <span class="h" data-h="sw" style="left:-7px;bottom:-7px;cursor:nesw-resize"></span>
+          <span class="h" data-h="w"  style="left:-7px;top:calc(50% - 6px);cursor:ew-resize"></span>
+        </div>
+        <canvas id="dots"></canvas>
+      </div>
+      <div class="row">
+        <label>X <input id="rx" type="number" min="0"></label>
+        <label>Y <input id="ry" type="number" min="0"></label>
+        <label>너비 <input id="rw" type="number" min="10"></label>
+        <label>높이 <input id="rh" type="number" min="10"></label>
+        <span class="muted small" id="srcInfo">(원본 해상도 기준 픽셀)</span>
+      </div>
+      <div class="row small muted">박스 안에는 결과표(좌측 하단 격자)만 들어오게 맞추세요. 로그인 정보나 잔액이 보이는 영역은 포함하지 마세요. 인식된 칸은 박스 위에 흰 점으로 표시됩니다.</div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>설정</h2>
+      <div class="row">
+        <label>일치 기준 판 수
+          <select id="matchMode"><option value="auto">자동(지금까지 전체)</option><option value="fixed">직접 지정</option></select>
+          <input id="matchLen" type="number" min="1" max="66" value="6" style="width:60px">
+        </label>
+        <label>예측 시작 판 <input id="startAt" type="number" min="1" max="66" value="6" style="width:60px"></label>
+        <label>최소 일치 세트 수 <input id="minN" type="number" min="1" value="30" style="width:64px"></label>
+        <label>읽기 간격(초) <input id="pollSec" type="number" min="0.5" step="0.5" value="1" style="width:60px"></label>
+        <label>세트로 저장할 최소 판 수 <input id="minLen" type="number" min="1" value="55" style="width:60px"></label>
+      </div>
+      <div class="row small muted">결과표가 비워지면 한 세트가 끝난 것으로 보고, 최소 판 수 이상일 때만 데이터에 저장합니다. 같은 세트는 중복 저장하지 않습니다.</div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>기록</h2>
+      <div id="log"></div>
+    </div>
+  </section>
+
+  <aside>
+    <div id="pipHost">
+    <div class="card" id="panel">
+      <h2>현재 세트 <span class="muted small" id="curInfo"></span></h2>
+      <div class="chips" id="chips"></div>
+
+      <h2 style="margin-top:12px">다음 판 확률 <span class="muted small" id="modeInfo"></span></h2>
+      <div class="bars" id="bars"></div>
+      <div class="small" id="verdict"></div>
+
+      <h2 style="margin-top:12px">직전 k판 패턴 기준(참고)</h2>
+      <table id="slide"><thead><tr><th>k</th><th>건수</th><th>B</th><th>P</th><th>T</th></tr></thead><tbody></tbody></table>
+
+      <div class="small muted" style="margin-top:10px" id="dataInfo"></div>
+      <div class="small muted" style="margin-top:6px">확률은 이론값(B 45.9% / P 44.6% / T 9.5%) 근처에서만 움직이는 것이 정상입니다. 건수와 신뢰구간 없이 숫자만 보고 판단하지 마세요.</div>
+    </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+/* ===================================================================
+ * 1. 통계/예측 (Python baccarat/analyze.py 와 같은 규칙)
+ * =================================================================== */
+const SYMS = "BPT";
+const THEORY = {B:0.458597, P:0.446247, T:0.095156};
+
+function wilson(k, n, z=1.96){
+  if(!n) return [0,1];
+  const p=k/n, d=1+z*z/n, c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;
+  return [Math.max(0,c-h), Math.min(1,c+h)];
+}
+// 3범주 적합도 검정(자유도 2): p = exp(-chi2/2)
+function chi2pValue(cnt, n){
+  let chi=0;
+  for(const s of SYMS){ const e=THEORY[s]*n; chi+=(cnt[s]-e)*(cnt[s]-e)/e; }
+  return Math.exp(-chi/2);
+}
+function verdictFor(cnt, n, minN){
+  if(n<minN) return {txt:`일치 ${n}건 < ${minN}건: 표본 부족, 이론 확률 표시`, ok:false};
+  const p=chi2pValue(cnt,n);
+  return {txt: p>=0.05 ? "이론과 유의한 차이 없음" : "이론과 차이(우연일 가능성 있음: 검증 필요)", p, ok:true};
+}
+// 세트 앞부분이 현재와 완전히 같은 과거 세트들의 다음 판 분포
+function predictPrefix(hist, sets, {length=null, minN=30, start=6}={}){
+  const L = length==null ? hist.length : length;
+  if(hist.length < Math.max(start, L)) return {mode:"prefix", L, observing:true, need:Math.max(start,L)};
+  const key = hist.slice(0, L), cnt={B:0,P:0,T:0}; let m=0;
+  for(const s of sets){ if(s.length>L && s.startsWith(key)){ cnt[s[L]]++; m++; } }
+  const v = verdictFor(cnt, m, minN);
+  const probs = v.ok ? Object.fromEntries(SYMS.split("").map(c=>[c, cnt[c]/m])) : {...THEORY};
+  const ci = v.ok ? Object.fromEntries(SYMS.split("").map(c=>[c, wilson(cnt[c], m)])) : null;
+  return {mode:"prefix", L, matched:m, counts:cnt, probs, ci, verdict:v};
+}
+// 직전 k판이 같은 모든 위치(모든 세트)의 다음 판 분포
+function predictSliding(hist, sets, k, minN=30){
+  if(hist.length<k) return null;
+  const pat = hist.slice(-k), cnt={B:0,P:0,T:0}; let n=0;
+  for(const s of sets){
+    let i=s.indexOf(pat);
+    while(i!==-1){ if(i+k<s.length){ cnt[s[i+k]]++; n++; } i=s.indexOf(pat,i+1); }
+  }
+  const v=verdictFor(cnt,n,minN);
+  return {k, pat, n, counts:cnt, probs: v.ok? Object.fromEntries(SYMS.split("").map(c=>[c,cnt[c]/n])) : {...THEORY}, verdict:v};
+}
+
+/* ===================================================================
+ * 2. 결과표 인식 (Python extract_lattice 의 포팅)
+ * =================================================================== */
+const ROWS = 6;
+function percentile(arr, q){
+  const a=[...arr].sort((x,y)=>x-y); if(!a.length) return 0;
+  const pos=(a.length-1)*q, lo=Math.floor(pos), hi=Math.ceil(pos);
+  return a[lo]+(a[hi]-a[lo])*(pos-lo);
+}
+// 원 한 개의 면적 추정: 면적 가중 최빈값(작은 노이즈 조각이 많아도, 붙은 덩어리가 섞여도 견딤)
+function dominantArea(areas){
+  let best=percentile(areas,0.5), bestW=-1;
+  for(const a of areas){
+    const mem=areas.filter(x=>x>=0.75*a && x<=1.33*a), w=mem.reduce((p,q)=>p+q,0);
+    if(w>bestW){ bestW=w; best=percentile(mem,0.5); }
+  }
+  return best;
+}
+function centers(vals, gap){
+  const v=[...vals].sort((a,b)=>a-b), groups=[[v[0]]];
+  for(let i=1;i<v.length;i++){
+    if(v[i]-groups[groups.length-1][groups[groups.length-1].length-1] > gap) groups.push([v[i]]);
+    else groups[groups.length-1].push(v[i]);
+  }
+  return groups.map(g=>g.reduce((a,b)=>a+b,0)/g.length);
+}
+function latticeAxis(c){
+  if(c.length<2) return [c[0],0];
+  const diffs=[]; for(let i=1;i<c.length;i++) diffs.push(c[i]-c[i-1]);
+  const base=Math.min(...diffs);
+  const pitch=diffs.map(d=>d/Math.max(1,Math.round(d/base))).reduce((a,b)=>a+b,0)/diffs.length;
+  return [c[0], pitch];
+}
+// 정사각 구조요소 닫힘(close = 팽창 후 침식), 반지름 r
+function morphClose(mask, w, h, r){
+  const tmp=new Uint8Array(w*h), out=new Uint8Array(w*h);
+  const pass=(src,dst,horizontal,isMax)=>{
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      let acc=isMax?0:1;
+      for(let d=-r; d<=r; d++){
+        const xx=horizontal?x+d:x, yy=horizontal?y:y+d;
+        const val=(xx<0||yy<0||xx>=w||yy>=h)?(isMax?0:1):src[yy*w+xx];
+        if(isMax){ if(val){acc=1;break;} } else { if(!val){acc=0;break;} }
+      }
+      dst[y*w+x]=acc;
+    }
+  };
+  pass(mask,tmp,true,true); pass(tmp,out,false,true);     // 팽창
+  pass(out,tmp,true,false); pass(tmp,out,false,false);    // 침식
+  return out;
+}
+function recognize(imgData){
+  const {width:w, height:h, data}=imgData, N=w*h;
+  const mB=new Uint8Array(N), mP=new Uint8Array(N), mT=new Uint8Array(N), any=new Uint8Array(N);
+  for(let i=0,j=0;i<N;i++,j+=4){
+    const r=data[j], g=data[j+1], b=data[j+2];
+    const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
+    if(mx<=60 || d===0) continue;
+    const s=d/mx*255; if(s<=60) continue;
+    let hue; if(mx===r) hue=60*(((g-b)/d+6)%6); else if(mx===g) hue=60*((b-r)/d+2); else hue=60*((r-g)/d+4);
+    const hh=hue/2;
+    if(hh<=10||hh>=165){ mB[i]=1; any[i]=1; }
+    else if(hh>=95&&hh<=125){ mP[i]=1; any[i]=1; }
+    else if(hh>=55&&hh<=90){ mT[i]=1; any[i]=1; }
+  }
+  const res={cells:[], seq:"", warnings:[], width:w, height:h};
+  const closed=morphClose(any,w,h,2);
+  // 연결 성분
+  const lab=new Int32Array(N), blobs=[]; const stack=new Int32Array(N); let id=0;
+  for(let i=0;i<N;i++){
+    if(!closed[i]||lab[i]) continue;
+    id++; let sp=0, area=0, sx=0, sy=0; stack[sp++]=i; lab[i]=id;
+    while(sp){
+      const p=stack[--sp], x=p%w, y=(p-x)/w; area++; sx+=x; sy+=y;
+      if(x>0){const q=p-1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+      if(x<w-1){const q=p+1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+      if(y>0){const q=p-w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+      if(y<h-1){const q=p+w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+    }
+    if(area >= 0.0003*N/6) blobs.push({x:sx/area,y:sy/area,a:area});
+  }
+  if(blobs.length<1){ res.warnings.push("원을 찾지 못했습니다(박스 위치를 확인하세요)."); return res; }
+  const areas=blobs.map(b=>b.a);
+  const single = dominantArea(areas);
+  let clean=blobs.filter(b=>b.a>=0.6*single && b.a<=1.6*single);
+  if(clean.length<1) clean=blobs;
+  const diam=Math.sqrt(single/Math.PI)*2;
+  const xs=centers(clean.map(b=>b.x), diam*0.6), ys=centers(clean.map(b=>b.y), diam*0.6);
+  let [x0,px]=latticeAxis(xs), [y0,py]=latticeAxis(ys);
+  if(px<=0&&py>0) px=py; else if(py<=0&&px>0) py=px; else if(px<=0&&py<=0) px=py=diam*1.2;
+  const cMin=-Math.max(0, Math.floor((x0-0.2*px)/px));
+  const rMin=-Math.max(0, Math.floor((y0-0.2*py)/py));
+  const ncols=Math.ceil((w-x0)/px)+1, minCnt=0.25*single, rEnd=rMin<0 ? rMin+ROWS : ROWS;
+  const cells=[];
+  for(let c=cMin;c<ncols;c++){
+    for(let r=rMin;r<rEnd;r++){
+      const cx=x0+c*px, cy=y0+r*py;
+      const xa=Math.max(0,Math.floor(cx-0.5*px)), xb=Math.min(w,Math.floor(cx+0.5*px));
+      const ya=Math.max(0,Math.floor(cy-0.5*py)), yb=Math.min(h,Math.floor(cy+0.5*py));
+      if(xb<=xa||yb<=ya) continue;
+      let nb=0,np=0,nt=0;
+      for(let y=ya;y<yb;y++){ const o=y*w; for(let x=xa;x<xb;x++){ const q=o+x; nb+=mB[q]; np+=mP[q]; nt+=mT[q]; } }
+      const mx=Math.max(nb,np,nt);
+      if(mx>=minCnt){
+        const sym = mx===np ? "P" : (mx===nb ? "B" : "T");
+        cells.push({sym, col:c-cMin, row:r-rMin, cx, cy});
+      }
+    }
+  }
+  cells.sort((a,b)=>a.col-b.col||a.row-b.row);
+  // 표는 위->아래, 왼->오른쪽으로 빈칸 없이 채워진다: 첫 빈칸 이후는 노이즈로 제외
+  const occ=new Map(cells.map(c=>[c.col+","+c.row, c])), kept=[];
+  if(cells.length){
+    let col=Math.min(...cells.map(c=>c.col)), row=0;
+    while(occ.has(col+","+row)){ kept.push(occ.get(col+","+row)); if(++row===ROWS){ row=0; col++; } }
+    if(kept.length<cells.length) res.warnings.push(`빈 칸 뒤의 ${cells.length-kept.length}칸은 노이즈로 보고 제외`);
+  }
+  res.cells=kept; res.seq=kept.map(c=>c.sym).join("");
+  return res;
+}
+
+/* ===================================================================
+ * 3. 세트 추적기: 읽은 결과표 -> 현재 세트 / 저장할 세트
+ * =================================================================== */
+class Tracker{
+  constructor({minLen=55}={}){ this.minLen=minLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); }
+  addSet(s){ if(!s||this.known.has(s)) return false; this.known.add(s); this.sets.push(s); return true; }
+  _finish(events){
+    if(this.cur.length>=this.minLen){
+      events.push(this.addSet(this.cur) ? {type:"saved", seq:this.cur} : {type:"duplicate", seq:this.cur});
+    } else if(this.cur.length>0){
+      events.push({type:"discarded", len:this.cur.length});
+    }
+  }
+  // 같은 읽기 결과가 연속 2번 나와야 반영(깜박임·순간 오인식 방지)
+  feed(seq){
+    const events=[];
+    if(seq===this.cur){ this.cand=null; this.candN=0; return events; }
+    if(seq!==this.cand){ this.cand=seq; this.candN=1; return events; }
+    if(++this.candN<2) return events;
+    this.cand=null; this.candN=0;
+    if(seq===""){ this._finish(events); this.cur=""; events.push({type:"reset"}); return events; }
+    if(seq.startsWith(this.cur)){ this.cur=seq; events.push({type:"grow"}); return events; }
+    if(this.cur.startsWith(seq) && seq.length >= this.cur.length*0.5) { events.push({type:"ignored"}); return events; }
+    if(this.cur.length>=10 && seq.length < this.cur.length*0.5){
+      this._finish(events); this.cur=seq; events.push({type:"newshoe"}); return events;
+    }
+    this.cur=seq; events.push({type:"correct"}); return events;
+  }
+}
+
+/* ===================================================================
+ * 4. 화면/UI
+ * =================================================================== */
+const $ = id=>document.getElementById(id);
+const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
+const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
+let video=null, imgSrc=null, srcW=960, srcH=540, region={x:0.02,y:0.80,w:0.30,h:0.16};
+const cfgKey="bac_cfg_v1", setsKey="bac_sets_v1";
+const tracker=new Tracker();
+let timer=null, lastReading=null, pipWin=null;
+
+function loadCfg(){
+  try{
+    const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
+    if(c.region) region=c.region;
+    for(const id of ["matchMode","matchLen","startAt","minN","pollSec","minLen"]) if(c[id]!=null) $(id).value=c[id];
+    const s=JSON.parse(localStorage.getItem(setsKey)||"[]"); s.forEach(x=>tracker.addSet(x));
+  }catch(e){}
+}
+function saveCfg(){
+  try{
+    const c={region}; for(const id of ["matchMode","matchLen","startAt","minN","pollSec","minLen"]) c[id]=$(id).value;
+    localStorage.setItem(cfgKey, JSON.stringify(c));
+  }catch(e){}
+}
+function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); }catch(e){} }
+function log(msg){
+  const d=document.createElement("div"); d.textContent=new Date().toLocaleTimeString()+"  "+msg;
+  const L=$("log"); L.prepend(d); while(L.childNodes.length>60) L.lastChild.remove();
+}
+const setStatus=t=>$("status").textContent=t;
+
+/* --- 박스(인식 구간) 표시/조작 --- */
+function clampRegion(){
+  region.w=Math.min(1,Math.max(0.01,region.w)); region.h=Math.min(1,Math.max(0.01,region.h));
+  region.x=Math.min(1-region.w,Math.max(0,region.x)); region.y=Math.min(1-region.h,Math.max(0,region.y));
+}
+function renderBox(){
+  clampRegion();
+  box.style.left=(region.x*100)+"%"; box.style.top=(region.y*100)+"%";
+  box.style.width=(region.w*100)+"%"; box.style.height=(region.h*100)+"%";
+  $("rx").value=Math.round(region.x*srcW); $("ry").value=Math.round(region.y*srcH);
+  $("rw").value=Math.round(region.w*srcW); $("rh").value=Math.round(region.h*srcH);
+  $("srcInfo").textContent=`(원본 ${srcW}×${srcH} 기준 픽셀)`;
+}
+for(const [id,key,dim] of [["rx","x",srcW],["ry","y",srcH],["rw","w",srcW],["rh","h",srcH]]){
+  $(id).addEventListener("change",()=>{
+    const v=Number($(id).value); const dimNow = (key==="x"||key==="w")?srcW:srcH;
+    region[key]=v/dimNow; renderBox(); saveCfg();
+  });
+}
+let drag=null;
+box.addEventListener("pointerdown", e=>{
+  const handle=e.target.dataset.h||"move";
+  const r=stage.getBoundingClientRect();
+  drag={handle, sx:e.clientX, sy:e.clientY, r0:{...region}, W:r.width, H:r.height};
+  box.setPointerCapture(e.pointerId); e.preventDefault();
+});
+box.addEventListener("pointermove", e=>{
+  if(!drag) return;
+  const dx=(e.clientX-drag.sx)/drag.W, dy=(e.clientY-drag.sy)/drag.H, a=drag.r0, hd=drag.handle;
+  let {x,y,w,h}=a;
+  if(hd==="move"){ x=a.x+dx; y=a.y+dy; }
+  else{
+    if(hd.includes("e")) w=a.w+dx;
+    if(hd.includes("s")) h=a.h+dy;
+    if(hd.includes("w")){ x=a.x+dx; w=a.w-dx; }
+    if(hd.includes("n")){ y=a.y+dy; h=a.h-dy; }
+  }
+  region={x,y,w:Math.max(0.01,w),h:Math.max(0.01,h)}; renderBox();
+});
+const endDrag=()=>{ if(drag){ drag=null; saveCfg(); } };
+box.addEventListener("pointerup", endDrag); box.addEventListener("pointercancel", endDrag);
+
+/* --- 화면 소스: 화면 공유(video) 또는 이미지 파일 --- */
+function drawFrame(){
+  const src = video && video.readyState>=2 ? video : imgSrc;
+  if(!src) return;
+  const w = src===video ? video.videoWidth : imgSrc.naturalWidth, h = src===video ? video.videoHeight : imgSrc.naturalHeight;
+  if(!w||!h) return;
+  if(w!==srcW||h!==srcH){ srcW=w; srcH=h; view.width=w; view.height=h; renderBox(); }
+  vctx.drawImage(src,0,0,w,h);
+}
+function captureRegion(){
+  const sx=Math.round(region.x*srcW), sy=Math.round(region.y*srcH);
+  const sw=Math.max(8,Math.round(region.w*srcW)), sh=Math.max(8,Math.round(region.h*srcH));
+  const scale=Math.min(4, Math.max(1, 1600/sw));
+  const c=document.createElement("canvas"); c.width=Math.round(sw*scale); c.height=Math.round(sh*scale);
+  const x=c.getContext("2d", {willReadFrequently:true}); x.imageSmoothingQuality="high";
+  x.drawImage(view, sx,sy,sw,sh, 0,0,c.width,c.height);
+  return {img:x.getImageData(0,0,c.width,c.height), scale, sx, sy};
+}
+function drawDots(rec, cap){
+  dots.width=stage.clientWidth; dots.height=stage.clientHeight;
+  dctx.clearRect(0,0,dots.width,dots.height);
+  const kx=dots.width/srcW, ky=dots.height/srcH;
+  for(const c of rec.cells){
+    const X=(cap.sx + c.cx/cap.scale)*kx, Y=(cap.sy + c.cy/cap.scale)*ky;
+    dctx.beginPath(); dctx.arc(X,Y,3,0,Math.PI*2); dctx.fillStyle="#fff"; dctx.fill();
+    dctx.lineWidth=1.5; dctx.strokeStyle={P:"#2f6fe4",B:"#e0413a",T:"#2e9d57"}[c.sym]; dctx.stroke();
+  }
+}
+
+/* --- 읽기 루프 --- */
+function tick(){
+  drawFrame();
+  if(!(video&&video.readyState>=2) && !imgSrc) return;
+  const cap=captureRegion(), rec=recognize(cap.img);
+  drawDots(rec, cap);
+  lastReading=rec;
+  tracker.minLen=Number($("minLen").value)||55;
+  const ev=tracker.feed(rec.seq);
+  for(const e of ev){
+    if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); }
+    else if(e.type==="duplicate") log("이미 저장된 세트라 건너뜀");
+    else if(e.type==="discarded") log(`판 수가 적어(${e.len}판) 저장하지 않음`);
+    else if(e.type==="reset") log("결과표 초기화 감지: 새 세트 시작");
+    else if(e.type==="newshoe") log("새 세트 시작 감지");
+    else if(e.type==="correct") log("인식 결과 보정");
+  }
+  render();
+}
+function startLoop(){
+  clearInterval(timer);
+  const ms=Math.max(300, Number($("pollSec").value)*1000||1000);
+  timer=setInterval(tick, ms); tick();
+}
+
+/* --- 표시 --- */
+const pct=v=>(v*100).toFixed(1)+"%";
+function render(){
+  const cur=tracker.cur, sets=tracker.sets;
+  const chips=$("chips"); chips.textContent="";
+  for(const ch of cur.slice(-24)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; chips.append(s); }
+  $("curInfo").textContent=`${cur.length}판 진행`;
+  const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
+  const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
+  const pr=predictPrefix(cur, sets, {length, minN, start});
+  const bars=$("bars"); bars.textContent="";
+  if(pr.observing){
+    $("modeInfo").textContent="";
+    bars.innerHTML=`<div class="muted">${pr.need}판까지 관찰 중입니다(현재 ${cur.length}판).</div>`;
+    $("verdict").textContent="";
+  }else{
+    $("modeInfo").textContent=`(앞 ${pr.L}판이 같은 세트 ${pr.matched}개)`;
+    for(const sym of ["P","B","T"]){
+      const p=pr.probs[sym], ci=pr.ci?` (${pct(pr.ci[sym][0])}~${pct(pr.ci[sym][1])})`:"";
+      const row=document.createElement("div"); row.className="b "+sym;
+      row.innerHTML=`<b>${sym}</b><div class="track"><div class="fill" style="width:${(p*100).toFixed(1)}%"></div></div><span class="v">${pct(p)}</span>`;
+      row.title=ci; bars.append(row);
+    }
+    const v=pr.verdict;
+    $("verdict").innerHTML=`<span class="${v.ok?'':'warn'}">${v.txt}</span>`+
+      (pr.matched? `<div class="muted">건수 B ${pr.counts.B} · P ${pr.counts.P} · T ${pr.counts.T}</div>`:"");
+  }
+  const tb=$("slide").querySelector("tbody"); tb.textContent="";
+  for(const k of [3,4,5,6]){
+    const r=predictSliding(cur, sets, k, minN); if(!r) continue;
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${k} (${r.pat})</td><td>${r.n}</td><td>${pct(r.probs.B)}</td><td>${pct(r.probs.P)}</td><td>${pct(r.probs.T)}</td>`;
+    if(!r.verdict.ok) tr.className="muted"; tb.append(tr);
+  }
+  $("dataInfo").textContent=`누적 데이터: ${sets.length}세트 / ${sets.reduce((a,s)=>a+s.length,0)}판`;
+  if(pipWin){ /* 패널 DOM이 그대로 이동해 있으므로 별도 처리 불필요 */ }
+}
+
+/* --- 버튼 --- */
+$("btnShare").addEventListener("click", async()=>{
+  try{
+    const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5}, audio:false});
+    video=document.createElement("video"); video.srcObject=stream; video.muted=true; await video.play();
+    imgSrc=null; setStatus("화면 공유 중");
+    stream.getVideoTracks()[0].addEventListener("ended", ()=>{ setStatus("화면 공유 종료"); video=null; });
+    startLoop();
+  }catch(e){ setStatus("화면 공유가 취소되었거나 실패했습니다: "+e.message); }
+});
+$("fileImg").addEventListener("change", e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image(); img.onload=()=>{ imgSrc=img; video=null; setStatus("이미지 테스트 모드"); startLoop(); };
+  img.src=URL.createObjectURL(f);
+});
+$("btnPip").addEventListener("click", async()=>{
+  if(!("documentPictureInPicture" in window)){ setStatus("이 브라우저는 작은 창(PiP)을 지원하지 않습니다. 최신 크롬(116+)을 사용하세요."); return; }
+  try{
+    pipWin=await documentPictureInPicture.requestWindow({width:320,height:520});
+    for(const sheet of document.styleSheets){ try{ const st=pipWin.document.createElement("style"); st.textContent=[...sheet.cssRules].map(r=>r.cssText).join("\n"); pipWin.document.head.append(st);}catch(e){} }
+    pipWin.document.body.style.margin="0"; pipWin.document.body.style.background=getComputedStyle(document.body).backgroundColor;
+    pipWin.document.body.style.color=getComputedStyle(document.body).color;
+    pipWin.document.documentElement.setAttribute("lang","ko");
+    const host=$("pipHost"), panel=$("panel");
+    pipWin.document.body.append(panel);
+    pipWin.addEventListener("pagehide", ()=>{ host.append(panel); pipWin=null; });
+  }catch(e){ setStatus("작은 창을 열지 못했습니다: "+e.message); }
+});
+async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
+$("btnExport").addEventListener("click", async()=>{
+  const lines=["set_id,n,sequence,source"];
+  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},web`);
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
+  a.download="sets.csv"; a.click(); log(`CSV 내보냄: ${tracker.sets.length}세트`);
+});
+$("fileCsv").addEventListener("change", async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",");
+  const idx=head.indexOf("sequence"); let added=0, bad=0;
+  for(const r of rows){ const seq=(r.split(",")[idx]||"").trim().toUpperCase(); if(/^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; } else bad++; }
+  saveSets(); log(`CSV 가져옴: ${added}세트 추가(형식 오류 ${bad}줄 무시)`); render();
+});
+for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+$("pollSec").addEventListener("change",()=>{ saveCfg(); if(video||imgSrc) startLoop(); });
+window.addEventListener("resize", ()=>{ if(lastReading){ /* 다음 틱에 점이 다시 그려짐 */ } });
+
+/* 테스트/외부 사용을 위한 노출 */
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, state:()=>({tracker, region})};
+
+loadCfg(); renderBox(); render();
+</script>
+</body>
+</html>

@@ -148,3 +148,17 @@ def test_region_crop_ignores_surroundings(tmp_path):
     from baccarat.extract import extract_file
     e = extract_file(f, region=(pad, pad, plate.shape[1], plate.shape[0]))
     assert e.sequence == seq, (e.sequence, e.warnings)
+
+
+def test_lattice_ignores_small_color_noise_and_trailing_specks():
+    seq = "PPPBPPTPTPBPPP"
+    img = draw_ring_plate(seq)
+    rng = np.random.default_rng(5)
+    h, w = img.shape[:2]
+    for _ in range(60):  # 격자선의 색 번짐 같은 작은 조각
+        cx, cy = int(rng.integers(0, w)), int(rng.integers(0, h))
+        cv2.circle(img, (cx, cy), 4, COL["PBT"[int(rng.integers(0, 3))]], -1)
+    # 표 끝 바깥의 외딴 점 (빈 칸 뒤): 노이즈로 제외돼야 한다
+    e = extract_image(img)
+    assert e.sequence.startswith(seq), (e.sequence, e.warnings)
+    assert len(e.sequence) <= len(seq) + 1
