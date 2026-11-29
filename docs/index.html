@@ -795,6 +795,14 @@ class Tracker{
     if(seq===""){ this._finish(events); this.cur=""; events.push({type:"reset"}); return events; }
     if(seq.startsWith(this.cur)){ this.cur=seq; events.push({type:"grow"}); return events; }
     if(this.cur.startsWith(seq) && seq.length >= this.cur.length*0.5) { events.push({type:"ignored"}); return events; }
+    // 다른 테이블로 옮긴 경우: 겹치는 앞부분이 많이 다르다(인식 오류는 1~2칸, 테이블이 바뀌면 크게 다름).
+    // 옮기기 전 세트는 끝까지 본 것이 아니므로 완결 세트로 저장하지 않고 폐기한다.
+    if(this.cur.length>=6){
+      const ov=Math.min(seq.length,this.cur.length); let mm=0; for(let i=0;i<ov;i++) if(seq[i]!==this.cur[i]) mm++;
+      if(mm>=Math.max(4, Math.ceil(ov*0.15))){
+        events.push({type:"discarded", len:this.cur.length, reason:"switch"}); this.cur=seq; events.push({type:"newshoe", reason:"switch"}); return events;
+      }
+    }
     if(this.cur.length>=10 && seq.length < this.cur.length*0.5){
       this._finish(events); this.cur=seq; events.push({type:"newshoe"}); return events;
     }
@@ -985,14 +993,14 @@ function applyReading(rec){
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq);
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen); marks=[]; pending=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
     if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
     else if(e.type==="duplicate") log("이미 저장된 세트라 건너뜀");
     else if(e.type==="grow"){ lastGrowTs=Date.now(); }
-    else if(e.type==="discarded") log(`판 수가 적어(${e.len}판) 저장하지 않음`);
+    else if(e.type==="discarded"){ if(e.reason==="switch"){ log(`다른 테이블로 옮긴 것으로 보여 이전 세트(${e.len}판)는 저장하지 않음`); toast("다른 테이블로 옮긴 것을 감지했어요. 이전 세트는 저장하지 않았어요."); } else log(`판 수가 적어(${e.len}판) 저장하지 않음`); }
     else if(e.type==="reset") log("결과표가 비워짐: 새 세트 시작");
     else if(e.type==="newshoe") log("새 세트 시작 감지");
     else if(e.type==="correct") log("인식 결과 보정");
@@ -1055,12 +1063,12 @@ function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }
 const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱"};
 function dominantBasis(by){ let best=null,bn=-1; for(const k in by) if(by[k]>bn){ bn=by[k]; best=k; } return best; }
 function fmtTime(ts){ const d=new Date(ts), z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
-function finalizeSet(hands){
+function finalizeSet(hands, aborted=false){
   const t=curTally, n=t.hit+t.miss+t.tie;
   if(n>0){
     const minLen=Number($("minLen").value)||55;
     const e={id:Date.now()+"-"+Math.floor(Math.random()*1e4), end:Date.now(), start:setStartTs||Date.now(), hands, hit:t.hit, miss:t.miss, tie:t.tie, by:{...t.by},
-      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:tracker.sets.length, partial:(firstSeenLen>1)||hands<minLen};
+      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:tracker.sets.length, partial:aborted||(firstSeenLen>1)||hands<minLen, aborted};
     setLog.unshift(e); if(setLog.length>5000) setLog.length=5000; saveLog(); lastSetEntry=e;
     const r=rateInfo(e);
     toast(`세트 종료: ${hands}판 · 예측 ${e.hit+e.miss}판 중 ${e.hit}판 맞춤${r.rate!==null?` (${r.text})`:""}`);
@@ -1322,6 +1330,7 @@ $("btnScoreReset").onclick=()=>{
 $("btnSoundTest").addEventListener("click", ()=>ding());
 renderSoundBtn();
 window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
+window.addEventListener("pagehide", ()=>{ if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(tracker.cur.length, true); });
 
 
 /* ===================================================================
@@ -1438,7 +1447,7 @@ function renderLog(){
     const r=rateInfo(e), no=setLog.length-i, dom=dominantBasis(e.by);
     h+=`<tr><td>${no}</td><td>${fmtTime(e.end)}</td><td>${e.hands}</td><td>${e.hit+e.miss+e.tie}</td><td>${e.hit}</td><td>${e.miss}</td><td>${e.tie}</td>`+
        `<td><b>${r.text}</b><span class="rateBar"><i style="width:${r.rate===null?0:(r.rate*100).toFixed(0)}%"></i></span></td>`+
-       `<td class="note">${r.tag}${e.partial?" · 부분 기록":""}<br><span class="muted">${BASIS_LABEL[dom]||"-"} · 과거 ${e.pastSets}세트${e.derived===false?" · 파생길 제외":e.derived?" · 파생길 포함":""}</span></td>`+
+       `<td class="note">${r.tag}${e.aborted?" · 중도 종료":e.partial?" · 부분 기록":""}<br><span class="muted">${BASIS_LABEL[dom]||"-"} · 과거 ${e.pastSets}세트${e.derived===false?" · 파생길 제외":e.derived?" · 파생길 포함":""}</span></td>`+
        `<td><button class="small" data-del="${e.id}">삭제</button></td></tr>`;
   });
   tb.innerHTML=h+"</tbody>";
@@ -1462,7 +1471,7 @@ $("btnLogDelAll").onclick=()=>{
 function logCsv(){
   const head="번호,시작시각,종료시각,판수,예측판수,맞춤,틀림,무,적중률,주된 방식,예측방식설정,보정강도κ,파생길,과거세트수,부분기록";
   const lines=setLog.map((e,i)=>{ const r=rateInfo(e);
-    return [setLog.length-i, fmtTime(e.start), fmtTime(e.end), e.hands, e.hit+e.miss+e.tie, e.hit, e.miss, e.tie, r.rate!==null?(r.rate*100).toFixed(1)+"%":"", BASIS_LABEL[dominantBasis(e.by)]||"", e.mode, e.kappa, e.derived===false?"제외":e.derived?"포함":"", e.pastSets, e.partial?"예":"아니오"].join(","); });
+    return [setLog.length-i, fmtTime(e.start), fmtTime(e.end), e.hands, e.hit+e.miss+e.tie, e.hit, e.miss, e.tie, r.rate!==null?(r.rate*100).toFixed(1)+"%":"", BASIS_LABEL[dominantBasis(e.by)]||"", e.mode, e.kappa, e.derived===false?"제외":e.derived?"포함":"", e.pastSets, e.aborted?"예(중도 종료)":e.partial?"예":"아니오"].join(","); });
   return "\ufeff"+[head,...lines].join("\n")+"\n";
 }
 $("btnLogCsv").onclick=()=>{
