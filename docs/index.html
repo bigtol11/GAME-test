@@ -266,7 +266,7 @@
         </div>
 
         <div id="zoomWrap" hidden>
-          <div class="tiny muted" style="margin-bottom:4px">박스 안을 확대한 모습 (색 원 안의 글자가 읽힌 결과입니다)</div>
+          <div class="tiny muted" style="margin-bottom:4px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>박스 안을 확대한 모습 (색 원 = 읽힌 결과, 주황 ✕ = 칸 모양이 아니라 걸러낸 것)</span><button class="small" id="btnDiag" title="인식이 이상할 때 이 파일을 보내 주시면 원인을 찾을 수 있어요">인식 진단 저장</button></div>
           <canvas id="zoom"></canvas>
         </div>
 
@@ -294,6 +294,7 @@
           <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
           <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
+          <div class="field"><div>한 판 최소 소요 시간(초)<small>실제 게임은 한 판에 15초쯤 걸리므로, 직전에 새 판을 읽은 뒤 이 시간 안에 또 판이 늘어나는 읽기는 오인식으로 보고 무시합니다. 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="6"></div>
           <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
           </div>
@@ -711,8 +712,22 @@ function morphClose(mask, w, h, r){
   pass(out,tmp,true,false); pass(tmp,out,false,false);    // 침식
   return out;
 }
-function recognize(imgData){
+// 8방향 구간(0=동,1=남동,2=남,3=남서,4=서,5=북서,6=북,7=북동; y 는 아래 방향)
+function octant(dx,dy){
+  const ax=Math.abs(dx), ay=Math.abs(dy);
+  if(ax>=2.414*ay) return dx>=0?0:4;
+  if(ay>=2.414*ax) return dy>=0?2:6;
+  return dx>=0 ? (dy>=0?1:7) : (dy>=0?3:5);
+}
+const median=a=>{ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
+/* 결과표 인식 v2
+ * - 원 모양(가로세로 비율, 8방향 분포)·크기가 맞는 칸만 인정: 가는 막대·큰 색 카드·작은 점은 걸러냄
+ * - 한 번 확인된 표의 격자(opts.lock)를 계속 쓰므로 주변의 다른 색 요소가 격자 계산을 망가뜨리지 못함
+ * - res.valid: 이 화면이 "진짜 결과표"로 보이는지(빈 칸이 표 배경처럼 균일한지, 칸이 격자에 맞는지).
+ *   다른 영상·검은 화면 등은 valid=false 로 판정 → 호출하는 쪽은 대기 상태로 둔다. */
+function recognize(imgData, opts={}){
   const {width:w, height:h, data}=imgData, N=w*h;
+  const lock=(opts.lock && opts.lock.w===w && opts.lock.h===h) ? opts.lock : null;
   const mB=new Uint8Array(N), mP=new Uint8Array(N), mT=new Uint8Array(N), any=new Uint8Array(N);
   for(let i=0,j=0;i<N;i++,j+=4){
     const r=data[j], g=data[j+1], b=data[j+2];
@@ -725,59 +740,95 @@ function recognize(imgData){
     else if(hh>=95&&hh<=125){ mP[i]=1; any[i]=1; }
     else if(hh>=55&&hh<=90){ mT[i]=1; any[i]=1; }
   }
-  const res={cells:[], seq:"", warnings:[], width:w, height:h};
-  const closed=morphClose(any,w,h,2);
-  // 연결 성분
-  const lab=new Int32Array(N), blobs=[]; const stack=new Int32Array(N); let id=0;
-  for(let i=0;i<N;i++){
-    if(!closed[i]||lab[i]) continue;
-    id++; let sp=0, area=0, sx=0, sy=0; stack[sp++]=i; lab[i]=id;
-    while(sp){
-      const p=stack[--sp], x=p%w, y=(p-x)/w; area++; sx+=x; sy+=y;
-      if(x>0){const q=p-1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
-      if(x<w-1){const q=p+1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
-      if(y>0){const q=p-w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
-      if(y<h-1){const q=p+w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+  const res={cells:[], seq:"", warnings:[], width:w, height:h, valid:false, rejected:[], lattice:null, stats:{}};
+  let x0,y0,px,py,single,typ=0,bg=lock?lock.bg:null;
+  if(lock){ ({x0,y0,px,py,single}=lock); typ=lock.typ||0; }
+  else{
+    const closed=morphClose(any,w,h,2);
+    const lab=new Int32Array(N), blobs=[], stack=new Int32Array(N); let id=0;
+    for(let i=0;i<N;i++){
+      if(!closed[i]||lab[i]) continue;
+      id++; let sp=0, area=0, sx=0, sy=0, mnx=w, mxx=0, mny=h, mxy=0; stack[sp++]=i; lab[i]=id;
+      while(sp){
+        const p=stack[--sp], x=p%w, y=(p-x)/w; area++; sx+=x; sy+=y;
+        if(x<mnx)mnx=x; if(x>mxx)mxx=x; if(y<mny)mny=y; if(y>mxy)mxy=y;
+        if(x>0){const q=p-1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+        if(x<w-1){const q=p+1; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+        if(y>0){const q=p-w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+        if(y<h-1){const q=p+w; if(closed[q]&&!lab[q]){lab[q]=id;stack[sp++]=q;}}
+      }
+      if(area >= 0.0003*N/6) blobs.push({x:sx/area,y:sy/area,a:area,w:mxx-mnx+1,h:mxy-mny+1});
     }
-    if(area >= 0.0003*N/6) blobs.push({x:sx/area,y:sy/area,a:area});
+    const circ=blobs.filter(b=>{ const r=b.w/b.h; return r>=0.55&&r<=1.8; });   // 가는 막대·선은 제외
+    if(!circ.length){ res.warnings.push("원 모양을 찾지 못했습니다(결과표가 아니거나 박스 위치를 확인하세요)."); res.stats={blobs:blobs.length,nAcc:0}; return res; }
+    single=dominantArea(circ.map(b=>b.a));
+    let clean=circ.filter(b=>b.a>=0.6*single && b.a<=1.6*single); if(!clean.length) clean=circ;
+    const diam=Math.sqrt(single/Math.PI)*2;
+    const xs=centers(clean.map(b=>b.x), diam*0.6), ys=centers(clean.map(b=>b.y), diam*0.6);
+    [x0,px]=latticeAxis(xs); [y0,py]=latticeAxis(ys);
+    if(px<=0&&py>0) px=py; else if(py<=0&&px>0) py=px; else if(px<=0&&py<=0) px=py=diam*1.2;
   }
-  if(blobs.length<1){ res.warnings.push("원을 찾지 못했습니다(박스 위치를 확인하세요)."); return res; }
-  const areas=blobs.map(b=>b.a);
-  const single = dominantArea(areas);
-  let clean=blobs.filter(b=>b.a>=0.6*single && b.a<=1.6*single);
-  if(clean.length<1) clean=blobs;
-  const diam=Math.sqrt(single/Math.PI)*2;
-  const xs=centers(clean.map(b=>b.x), diam*0.6), ys=centers(clean.map(b=>b.y), diam*0.6);
-  let [x0,px]=latticeAxis(xs), [y0,py]=latticeAxis(ys);
-  if(px<=0&&py>0) px=py; else if(py<=0&&px>0) py=px; else if(px<=0&&py<=0) px=py=diam*1.2;
-  const cMin=-Math.max(0, Math.floor((x0-0.2*px)/px));
-  const rMin=-Math.max(0, Math.floor((y0-0.2*py)/py));
-  const ncols=Math.ceil((w-x0)/px)+1, minCnt=0.25*single, rEnd=rMin<0 ? rMin+ROWS : ROWS;
-  const cells=[];
+  const cMin=-Math.max(0, Math.floor((x0-0.2*px)/px)), rMin=-Math.max(0, Math.floor((y0-0.2*py)/py));
+  const ncols=Math.ceil((w-x0)/px)+1, rEnd=rMin<0 ? rMin+ROWS : ROWS, minCnt=0.25*single;
+  const rad=0.5*Math.min(px,py), wins=[];
   for(let c=cMin;c<ncols;c++){
     for(let r=rMin;r<rEnd;r++){
       const cx=x0+c*px, cy=y0+r*py;
       const xa=Math.max(0,Math.floor(cx-0.5*px)), xb=Math.min(w,Math.floor(cx+0.5*px));
       const ya=Math.max(0,Math.floor(cy-0.5*py)), yb=Math.min(h,Math.floor(cy+0.5*py));
       if(xb<=xa||yb<=ya) continue;
-      let nb=0,np=0,nt=0;
-      for(let y=ya;y<yb;y++){ const o=y*w; for(let x=xa;x<xb;x++){ const q=o+x; nb+=mB[q]; np+=mP[q]; nt+=mT[q]; } }
-      const mx=Math.max(nb,np,nt);
-      if(mx>=minCnt){
-        const sym = mx===np ? "P" : (mx===nb ? "B" : "T");
-        cells.push({sym, col:c-cMin, row:r-rMin, cx, cy});
+      const cnt=[0,0,0], sec=[new Int32Array(8),new Int32Array(8),new Int32Array(8)];
+      let sr=0,sg=0,sb=0,sl=0,sl2=0,sn=0, ccx=0,ccy=0,ccn=0;
+      for(let y=ya;y<yb;y++){
+        const o=y*w;
+        for(let x=xa;x<xb;x++){
+          const q=o+x;
+          const hi = mB[q]?0 : mP[q]?1 : mT[q]?2 : -1;
+          if(hi>=0){ cnt[hi]++; sec[hi][octant(x-cx,y-cy)]++; ccx+=x; ccy+=y; ccn++; }
+          else if(((x+y)&1)===0){ const j=q*4, R=data[j], G=data[j+1], Bc=data[j+2], L=0.3*R+0.59*G+0.11*Bc; sr+=R; sg+=G; sb+=Bc; sl+=L; sl2+=L*L; sn++; }
+        }
       }
+      const hi = cnt[1]>=cnt[0]&&cnt[1]>=cnt[2] ? 1 : (cnt[0]>=cnt[2]?0:2), c0=cnt[hi];
+      const minSec=Math.max(3,0.012*single); let k=0; for(let i=0;i<8;i++) if(sec[hi][i]>=minSec) k++;
+      const clipped = xa<=0 || ya<=0 || xb>=w || yb>=h;
+      const mean=sn?[sr/sn,sg/sn,sb/sn]:[0,0,0], sd=sn?Math.sqrt(Math.max(0,sl2/sn-(sl/sn)*(sl/sn))):0;
+      wins.push({c:c-cMin, r:r-rMin, cx, cy, hi, cnt:c0, k, clipped, mean, sd, ox:ccn?ccx/ccn:cx, oy:ccn?ccy/ccn:cy});
     }
   }
-  cells.sort((a,b)=>a.col-b.col||a.row-b.row);
+  const cand=wins.filter(wd=>wd.cnt>=minCnt && wd.k>=(wd.clipped?3:6));
+  const m=cand.length>=3 ? median(cand.map(wd=>wd.cnt)) : (typ||0);
+  const lo=m? 0.35*m : 0.25*single, hiB=m? 2.2*m : 2.5*single;
+  const accepted=cand.filter(wd=>wd.cnt>=lo && wd.cnt<=hiB);
+  const acceptedSet=new Set(accepted);
+  for(const wd of wins) if(wd.cnt>=minCnt && !acceptedSet.has(wd)) res.rejected.push({cx:wd.cx, cy:wd.cy, why: wd.k<(wd.clipped?3:6)?"모양":"크기"});
   // 표는 위->아래, 왼->오른쪽으로 빈칸 없이 채워진다: 첫 빈칸 이후는 노이즈로 제외
-  const occ=new Map(cells.map(c=>[c.col+","+c.row, c])), kept=[];
-  if(cells.length){
-    let col=Math.min(...cells.map(c=>c.col)), row=0;
+  accepted.sort((a,b)=>a.c-b.c||a.r-b.r);
+  const occ=new Map(accepted.map(wd=>[wd.c+","+wd.r, wd])), kept=[];
+  if(accepted.length){
+    let col=accepted[0].c, row=0;
     while(occ.has(col+","+row)){ kept.push(occ.get(col+","+row)); if(++row===ROWS){ row=0; col++; } }
-    if(kept.length<cells.length) res.warnings.push(`빈 칸 뒤의 ${cells.length-kept.length}칸은 노이즈로 보고 제외`);
+    for(const wd of accepted) if(!kept.includes(wd)) res.rejected.push({cx:wd.cx, cy:wd.cy, why:"빈 칸 뒤"});
   }
-  res.cells=kept; res.seq=kept.map(c=>c.sym).join("");
+  const keptSet=new Set(kept);
+  // 빈 칸의 배경이 표 배경처럼 균일하고 서로 비슷한가(다른 영상·검은 화면이면 어긋남)
+  const empties=wins.filter(wd=>!keptSet.has(wd) && wd.cnt<0.12*single);
+  if(!bg && empties.length>=3) bg=[0,1,2].map(i=>median(empties.map(wd=>wd.mean[i])));
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  let okN=0; if(bg) for(const wd of empties) if(dist(wd.mean,bg)<48 && wd.sd<26) okN++;
+  const frac=empties.length? okN/empties.length : 1;
+  const suspicious=res.rejected.length/Math.max(1,wins.length);
+  let valid;
+  if(lock) valid = (empties.length>=6 ? frac>=0.7 : kept.length>=6) && suspicious<=0.35;
+  else valid = kept.length>=4 && (empties.length<4 || frac>=0.6) && suspicious<=0.35;
+  // 격자에 맞는 정도: 칸 안의 색 덩어리 중심이 칸 중심에서 벗어난 평균(칸 크기 대비)
+  const fit = kept.length ? kept.reduce((a,wd)=>a+Math.hypot(wd.ox-wd.cx,wd.oy-wd.cy),0)/kept.length/Math.min(px,py) : 0;
+  res.stats={windows:wins.length, nAcc:kept.length, nEmpty:empties.length, emptyOk:+frac.toFixed(2), rejected:res.rejected.length, fit:+fit.toFixed(2), locked:!!lock};
+  res.lattice={w,h,x0,y0,px,py,single,typ:m||typ,bg,fit};
+  res.valid=valid;
+  if(valid){
+    res.cells=kept.map(wd=>({sym:"BPT"[wd.hi], col:wd.c, row:wd.r, cx:wd.cx, cy:wd.cy}));
+    res.seq=res.cells.map(c=>c.sym).join("");
+  }else res.warnings.push(lock?"결과표가 아닌 화면으로 보입니다(대기).":"결과표를 아직 확인하지 못했습니다.");
   return res;
 }
 
@@ -805,32 +856,44 @@ class Tracker{
       events.push({type:"discarded", len:this.cur.length, reason:"short"});
     }
   }
-  // 같은 읽기 결과가 연속 2번 나와야 반영(깜박임·순간 오인식 방지)
-  feed(seq){
-    const events=[];
+  // 읽은 결과의 종류와, 반영하려면 같은 값이 연속으로 몇 번 읽혀야 하는지
+  _kind(seq){
+    const cur=this.cur;
+    if(seq==="") return {k:"empty", need:3};
+    if(cur==="") return {k:"grow", need:3};                       // 처음 읽기 / 세트 중간에 들어옴
+    if(seq.startsWith(cur)){ const d=seq.length-cur.length; return {k:"grow", need: d===1?2 : d<=3?4 : 8}; }   // 한 판은 2번, 여러 판 점프는 더 엄격하게
+    if(cur.startsWith(seq)) return {k:"shrink", need: seq.length>=cur.length*0.5 ? 10 : 4};   // 잘못 늘어난 값을 되돌릴 수 있게(깜박임에는 안 흔들리게 길게)
+    if(cur.length>=6){
+      const ov=Math.min(seq.length,cur.length); let mm=0; for(let i=0;i<ov;i++) if(seq[i]!==cur[i]) mm++;
+      if(mm>=Math.max(4, Math.ceil(ov*0.15))) return {k:"switch", need:4};
+    }
+    if(cur.length>=10 && seq.length < cur.length*0.5) return {k:"newshoe", need:4};
+    return {k:"correct", need:2};
+  }
+  // opts.now / opts.minHandMs: 화면에서 실시간으로 읽을 때만 쓰는 "한 판은 최소 이 시간 이상 걸린다" 검사
+  feed(seq, opts={}){
+    const events=[], now=opts.now||0, minHand=opts.minHandMs||0;
     if(seq===this.cur){ this.cand=null; this.candN=0; return events; }
-    if(this.cur && seq.length===this.cur.length+1 && seq.startsWith(this.cur)){   // 한 판 추가: 즉시 반영
-      this.cur=seq; this.cand=null; this.candN=0; events.push({type:"grow"}); return events;
-    }
-    if(seq!==this.cand){ this.cand=seq; this.candN=1; return events; }
-    if(++this.candN<2) return events;
+    if(seq===this.cand) this.candN++; else { this.cand=seq; this.candN=1; }
+    const kd=this._kind(seq);
+    if(this.candN<kd.need) return events;
     this.cand=null; this.candN=0;
-    if(seq===""){ this._finish(events); this.cur=""; events.push({type:"reset"}); return events; }
-    if(seq.startsWith(this.cur)){ this.cur=seq; events.push({type:"grow"}); return events; }
-    if(this.cur.startsWith(seq) && seq.length >= this.cur.length*0.5) { events.push({type:"ignored"}); return events; }
-    // 다른 테이블로 옮긴 경우: 겹치는 앞부분이 많이 다르다(인식 오류는 1~2칸, 테이블이 바뀌면 크게 다름).
-    // 옮기기 전 세트는 끝까지 본 것이 아니므로 완결 세트로 저장하지 않고 폐기한다.
-    if(this.cur.length>=6){
-      const ov=Math.min(seq.length,this.cur.length); let mm=0; for(let i=0;i<ov;i++) if(seq[i]!==this.cur[i]) mm++;
-      if(mm>=Math.max(4, Math.ceil(ov*0.15))){
-        if(this.cur.length>=this.minLen && this.cur.length<=this.maxLen) events.push(this.addSet(this.cur,false) ? {type:"saved", seq:this.cur, complete:false, reason:"switch"} : {type:"duplicate", seq:this.cur});
-        else events.push({type:"discarded", len:this.cur.length, reason:"switch"});
-        this.cur=seq; events.push({type:"newshoe", reason:"switch"}); return events;
-      }
+    if(kd.k==="empty"){ this._finish(events); this.cur=""; this.lastGrowAt=0; events.push({type:"reset"}); return events; }
+    if(kd.k==="grow"){
+      if(this.cur!=="" && minHand>0 && now-(this.lastGrowAt||0)<minHand){ events.push({type:"ignored", reason:"too-fast"}); return events; }
+      this.cur=seq; this.lastGrowAt=now; events.push({type:"grow"}); return events;
     }
-    if(this.cur.length>=10 && seq.length < this.cur.length*0.5){
+    if(kd.k==="shrink"){
+      if(seq.length>=this.cur.length*0.5){ this.cur=seq; events.push({type:"correct", reason:"shrink"}); return events; }
       this._finish(events); this.cur=seq; events.push({type:"newshoe"}); return events;
     }
+    if(kd.k==="switch"){
+      // 다른 테이블로 옮긴 경우: 충분히 진행됐으면 미완결로 보관, 아니면 폐기
+      if(this.cur.length>=this.minLen && this.cur.length<=this.maxLen) events.push(this.addSet(this.cur,false) ? {type:"saved", seq:this.cur, complete:false, reason:"switch"} : {type:"duplicate", seq:this.cur});
+      else events.push({type:"discarded", len:this.cur.length, reason:"switch"});
+      this.cur=seq; events.push({type:"newshoe", reason:"switch"}); return events;
+    }
+    if(kd.k==="newshoe"){ this._finish(events); this.cur=seq; events.push({type:"newshoe"}); return events; }
     this.cur=seq; events.push({type:"correct"}); return events;
   }
 }
@@ -851,7 +914,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -960,12 +1023,16 @@ function drawDots(rec, cap){
     dctx.beginPath(); dctx.arc(X,Y,4,0,Math.PI*2); dctx.fillStyle="#fff"; dctx.fill();
     dctx.lineWidth=2; dctx.strokeStyle=SYMCOL[c.sym]; dctx.stroke();
   }
+  dctx.strokeStyle="#ffa94d"; dctx.lineWidth=2;   // 칸 모양이 아니라서 걸러낸 색 덩어리
+  for(const c of (rec.rejected||[])){ const X=(cap.sx + c.cx/cap.scale)*kx, Y=(cap.sy + c.cy/cap.scale)*ky; dctx.beginPath(); dctx.moveTo(X-4,Y-4); dctx.lineTo(X+4,Y+4); dctx.moveTo(X+4,Y-4); dctx.lineTo(X-4,Y+4); dctx.stroke(); }
 }
 function drawZoom(rec, cap){
   const z=$("zoom"), W=Math.min(cap.canvas.width, 900), H=Math.round(cap.canvas.height*W/cap.canvas.width);
   if(z.width!==W||z.height!==H){ z.width=W; z.height=H; }
   const g=z.getContext("2d"); g.drawImage(cap.canvas,0,0,W,H);
   const k=W/cap.canvas.width; g.textAlign="center"; g.textBaseline="middle";
+  if(!rec.valid){ g.fillStyle="rgba(20,20,30,.45)"; g.fillRect(0,0,W,H); g.fillStyle="#fff"; g.font="600 14px system-ui,sans-serif"; g.fillText("결과표가 아닌 화면 — 대기 중", W/2, H/2); }
+  g.strokeStyle="#ffa94d"; g.lineWidth=2; for(const c of (rec.rejected||[])){ const X=c.cx*k, Y=c.cy*k; g.beginPath(); g.moveTo(X-6,Y-6); g.lineTo(X+6,Y+6); g.moveTo(X+6,Y-6); g.lineTo(X-6,Y+6); g.stroke(); }
   const r=Math.max(7, Math.min(16, Math.sqrt(W*H/Math.max(1,rec.cells.length+6))*0.22));
   g.font=`700 ${Math.round(r*1.2)}px system-ui,sans-serif`;
   for(const c of rec.cells){
@@ -999,6 +1066,7 @@ function renderSoundBtn(){ const b=$("btnSound"); if(!b) return; b.textContent=s
 
 /* --- 읽기: 새 화면이 도착할 때마다 호출(읽기 간격 이상 지났을 때만 실제로 인식) --- */
 let lastErrTs=0, lastFrameTs=0, stalled=false;
+let tableLock=null, tableOk=false, validStreak=0, invalidStreak=0, captureSurface="", lastTableOk=null;
 function reportError(e){
   console.error(e); const now=Date.now();
   if(now-lastErrTs>5000){ lastErrTs=now; try{ log("오류(계속 동작 중): "+((e&&e.message)||e)); }catch(_){} }
@@ -1016,20 +1084,31 @@ function processInner(){
     return;
   }
   lastRun=now;
-  const cap=captureRegion(src), rec=recognize(cap.img);
+  const cap=captureRegion(src);
+  // 박스나 화면 크기가 바뀌면 기억해 둔 결과표 위치는 버린다
+  const lockKey=`${srcW}x${srcH}|${region.x.toFixed(4)},${region.y.toFixed(4)},${region.w.toFixed(4)},${region.h.toFixed(4)}|${cap.img.width}x${cap.img.height}`;
+  if(tableLock && tableLock.key!==lockKey){ tableLock=null; tableOk=false; validStreak=invalidStreak=0; }
+  const rec=recognize(cap.img, {lock:tableLock});
   { const d=cap.img.data; let sum=0,n=0; for(let i=0;i<d.length;i+=64){ sum+=d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11; n++; } rec.lum=n?sum/n:0; rec.size=cap.img.width+"x"+cap.img.height; }
+  // 결과표가 충분히 확인되면(6칸 이상, 격자에 잘 맞음) 그 표의 격자 위치와 배경 색을 기억한다
+  if(!tableLock && rec.valid && rec.cells.length>=6 && rec.lattice && rec.lattice.fit<0.2) tableLock={...rec.lattice, key:lockKey};
+  else if(tableLock && !tableLock.bg && rec.valid && rec.lattice && rec.lattice.bg) tableLock.bg=rec.lattice.bg;
+  // 깜박임 방지: 몇 프레임 연속으로 확인될 때만 상태를 바꾼다
+  if(rec.valid){ validStreak++; invalidStreak=0; if(!tableOk && validStreak>=3) tableOk=true; }
+  else{ invalidStreak++; validStreak=0; if(tableOk && invalidStreak>=4) tableOk=false; }
   lastReading=rec;
   if(show){ drawDots(rec, cap); drawZoom(rec, cap); }
-  const evs=applyReading(rec);
+  // 결과표가 아닌 화면(다른 영상 등)에서는 기록·판 수·확률을 건드리지 않고 대기한다
+  const evs=(tableOk && rec.valid) ? applyReading(rec, true) : [];
   procMs=performance.now()-now; runCount++;
-  if(evs.length || rec.seq!==lastSeqShown || now-lastRender>1000){ lastSeqShown=rec.seq; lastRender=now; render(); }
+  if(evs.length || rec.seq!==lastSeqShown || tableOk!==lastTableOk || now-lastRender>1000){ lastSeqShown=rec.seq; lastTableOk=tableOk; lastRender=now; render(); }
 }
 
 /* 읽은 결과표 한 장을 반영: 세트 추적, 소리, 채점, 기록 */
-function applyReading(rec){
+function applyReading(rec, live=false){
   tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
-  const evs=tracker.feed(rec.seq);
+  const evs=tracker.feed(rec.seq, live?{now:Date.now(), minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
   for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
@@ -1078,8 +1157,11 @@ function setStep(n){
 function setBanner(kind, text, btnHtml){
   const b=$("banner"); b.className="banner "+kind; $("bannerText").textContent=text; $("bannerBtns").innerHTML=btnHtml||"";
 }
+function surfaceWarn(){
+  return (hasSource && !imgSrc && captureSurface && captureSurface!=="browser")
+    ? ` (주의: ${captureSurface==="monitor"?"전체 화면":"창"}을 공유 중이에요. 이 프로그램의 작은 창이 화면에 같이 찍히면 오인식될 수 있으니, 게임이 열린 '탭'을 공유하는 것을 권장합니다.)` : "";
+}
 function updateGuide(){
-  const reading = lastReading && lastReading.cells.length>0;
   $("empty").hidden = hasSource;
   for(const id of ["btnShare2","lblImg2","btnPause"]) $(id).hidden = !hasSource;
   $("zoomWrap").hidden = !hasSource;
@@ -1089,14 +1171,21 @@ function updateGuide(){
   if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; setMiniStatus("idle","화면 선택 전"); return; }
   if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; setMiniStatus("pause","일시정지"); return; }
   if(stalled && !imgSrc){ setBanner("warn","새 화면이 6초 넘게 오지 않아요. 공유 중인 게임 창이 최소화되었거나 공유가 끊겼을 수 있어요. 게임 창을 다시 보이게 하거나 '다른 화면 선택'으로 다시 연결해 주세요."); ps.className="tag warn"; ps.textContent="화면 끊김"; setMiniStatus("warn","화면 수신 멈춤"); return; }
-  if(!reading){
+  if(!tableOk){
     setStep(2);
-    if(lastReading && lastReading.lum<12) setBanner("warn","박스 안이 거의 검게 들어오고 있어요. 화면 공유가 제대로 안 되었을 수 있어요. '다른 화면 선택'으로 게임이 열린 탭이나 창을 다시 골라 보세요.");
-    else setBanner("warn","박스 안에서 결과(색 원)를 찾지 못했어요. ① 아래 '확대한 모습'에 표 격자가 보이는지 ② 박스가 표 격자만 덮고 있는지 ③ 방금 새 세트가 시작되어 표가 비어 있는 건 아닌지 확인해 보세요.");
-    ps.className="tag warn"; ps.textContent="표를 찾는 중"; setMiniStatus("warn","표를 찾는 중"); return;
+    if(tableLock){   // 이전에 확인된 결과표가 있었는데 지금은 다른 화면: 조용히 대기
+      setBanner("info","결과표 대기 중 — 인식 박스 안에 결과표(P·B·T 색 원이 있는 격자)가 보이지 않아요. 다른 영상이나 화면이 나오는 중이면 기다립니다. 결과표가 다시 보이면 자동으로 이어서 기록해요.");
+      ps.className="tag"; ps.textContent="대기 중 · 결과표 없음"; setMiniStatus("idle","대기 중 · 결과표 없음");
+    }else{
+      if(lastReading && lastReading.lum<12) setBanner("warn","박스 안이 거의 검게 들어오고 있어요. 화면 공유가 제대로 안 되었을 수 있어요. '다른 화면 선택'으로 게임이 열린 탭이나 창을 다시 골라 보세요.");
+      else setBanner("warn","박스 안에서 결과표를 확인하지 못했어요. ① 아래 '확대한 모습'에 표 격자와 색 원이 보이는지 ② 박스가 표 격자만 덮고 있는지 ③ 표에 결과가 4판 이상 나와 있는지 확인해 보세요. (결과표가 아닌 화면은 읽지 않고 대기합니다)");
+      ps.className="tag warn"; ps.textContent="표를 찾는 중"; setMiniStatus("warn","표를 찾는 중");
+    }
+    return;
   }
   setStep(3);
-  setBanner("ok", `잘 읽고 있어요. 지금 ${tracker.cur.length||lastReading.cells.length}판이 보입니다. 이제 이 창을 그대로 두면 자동으로 기록됩니다.`,
+  const n=tracker.cur.length;
+  setBanner("ok", `잘 읽고 있어요. ${n?`지금 ${n}판이 보입니다.`:"결과표가 비어 있어요(새 세트 시작 대기)."} 이제 이 창을 그대로 두면 자동으로 기록됩니다.${surfaceWarn()}`,
             pipWin?"":'<button class="small primary" id="bannerPip">설정 끝 · 작은 창으로 전환</button>');
   const bp=$("bannerPip"); if(bp) bp.onclick=goMini;
   ps.className="tag ok"; ps.textContent="기록 중"; setMiniStatus("rec","기록 중");
@@ -1193,7 +1282,7 @@ function renderDerived(cur){
     for(const c of lay.cells){ const d=document.createElement("div"); d.className="dc "+shapes[j]+" "+(c.side==="P"?"cr":"cb"); d.style.gridColumn=c.col+1; d.style.gridRow=c.row+1; d.title=c.side==="P"?"빨강(규칙적)":"파랑(불규칙)"; el.append(d); }
   });
 }
-function fillPlate(plate, cur, minCols){
+function fillPlate(plate, cur, minCols, noNext=false){
   const doc=plate.ownerDocument, cols=Math.max(minCols, Math.ceil((cur.length+1)/6));
   plate.style.gridTemplateColumns=`repeat(${cols}, var(--cell))`; plate.textContent="";
   const frag=doc.createDocumentFragment();
@@ -1203,11 +1292,18 @@ function fillPlate(plate, cur, minCols){
       d.className="cell "+cur[i]+(i===cur.length-1?" last":""); d.textContent=cur[i]; d.title=`${i+1}판 ${NAMES[cur[i]]}`;
       const m=marks[i];
       if(m){ const k=doc.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":m.basis==="solo"?" · 종합(이 세트만)":m.basis==="bayes"?" · 종합(과거 데이터 포함)":""); d.append(k); }
-    }else if(i===cur.length){ d.className="cell next"; d.textContent="?"; d.title=`${i+1}판째(다음 판 자리)`; }
+    }else if(i===cur.length && !noNext){ d.className="cell next"; d.textContent="?"; d.title=`${i+1}판째(다음 판 자리)`; }
     else d.className="cell";
     frag.append(d);
   }
   plate.append(frag);
+}
+function saveDiagnostic(){
+  const rec=lastReading||{}, z=$("zoom");
+  const info={time:new Date().toISOString(), 대기상태:!tableOk, 추적기:{현재세트:tracker.cur}, 읽기:{시퀀스:rec.seq, 유효:rec.valid, 통계:rec.stats, 경고:rec.warnings, 칸:(rec.cells||[]).map(c=>[c.col,c.row,c.sym]), 걸러낸칸:rec.rejected},
+    기억한격자:tableLock?{...tableLock}:null, 박스:region, 화면:{w:srcW,h:srcH}, 공유종류:captureSurface, 브라우저:navigator.userAgent, 확대이미지:z?z.toDataURL("image/png"):null};
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(info,null,1)],{type:"application/json"}));
+  a.download=`인식진단_${new Date().toISOString().replace(/[:.]/g,"-")}.json`; a.click(); toast("인식 진단 파일을 저장했어요.");
 }
 function renderPlate(cur){ fillPlate($("plate"), cur, 11); }
 let lastHeroLen=0;
@@ -1215,8 +1311,21 @@ function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
   const x=Math.abs(z)/Math.SQRT2, t=1/(1+0.5*x);
   return t*Math.exp(-x*x-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));
 }
+function renderStandby(){
+  $("curCount").textContent="-";
+  fillPlate($("plate"), "", 11, true);
+  renderRoad(""); renderDerived("");
+  for(const k of ["P","B","T"]){ $("big"+k).classList.remove("lead"); $("big"+k).classList.add("dim"); $("bd"+k).hidden=true; }
+  $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
+  $("spP").style.width=$("spB").style.width="50%"; $("splitTxt").textContent=""; $("modeInfo").textContent=""; $("heroNo").textContent="다음 판 확률";
+  const n=$("heroNote"); n.className="heroNote info"; n.textContent="결과표가 보이면 여기에 표시됩니다. (대기 중)";
+  $("verdict").textContent=""; $("whyBody").textContent="";
+  pending=null; miniState={observing:true, standby:true, need:0};
+  renderScore();
+}
 function render(){
   updateGuide();
+  if(hasSource && !paused && !tableOk && !stalled){ renderStandby(); return; }   // 결과표가 아닌 화면: 아무것도 표시하지 않고 대기
   const cur=tracker.cur, sets=tracker.sets;
   renderPlate(cur);
   $("curCount").textContent=cur.length+"판";
@@ -1314,7 +1423,8 @@ function render(){
 /* --- 버튼 --- */
 async function attachStream(stream){
   const track=stream.getVideoTracks()[0];
-  stopLive(); imgSrc=null; hasSource=true; paused=false; lastFrameTs=performance.now(); stalled=false;
+  stopLive(); imgSrc=null; hasSource=true; paused=false; lastFrameTs=performance.now(); stalled=false; tableLock=null; tableOk=false; validStreak=invalidStreak=0;
+  try{ captureSurface=(track.getSettings&&track.getSettings().displaySurface)||""; }catch(e){ captureSurface=""; }
   track.addEventListener("ended", ()=>{ stopLive(); hasSource=!!imgSrc; toast("화면 공유가 끝났어요. 다시 선택해 주세요."); render(); });
   if("MediaStreamTrackProcessor" in window){
     // 영상 태그를 거치지 않고 화면이 도착하는 즉시 받는다(가장 빠름, 다른 탭을 보고 있어도 계속 동작)
@@ -1347,10 +1457,11 @@ $("btnShare").addEventListener("click", chooseScreen);
 $("btnShare2").addEventListener("click", chooseScreen);
 $("fileImg").addEventListener("change", e=>{
   const f=e.target.files[0]; if(!f) return;
-  getAudio(); const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
+  getAudio(); const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; tableLock=null; tableOk=false; validStreak=invalidStreak=0; captureSurface=""; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
   img.src=URL.createObjectURL(f); e.target.value="";
 });
 $("btnPause").addEventListener("click", togglePause);
+$("btnDiag").addEventListener("click", saveDiagnostic);
 /* ===================================================================
  * 작은 창(미니): 패널을 옮기지 않고 전용 화면을 새로 그려서 갱신한다.
  * (Chrome 의 Document Picture-in-Picture 창, 지원하지 않으면 일반 팝업 창)
@@ -1484,13 +1595,14 @@ function renderMini(){
   E.snd.innerHTML=soundOn?MINI_ICON.sound:MINI_ICON.mute; E.snd.classList.toggle("on",soundOn); E.snd.title=soundOn?"소리 끄기":"소리 켜기";
   E.pause.innerHTML=paused?MINI_ICON.play:MINI_ICON.pause; E.pause.classList.toggle("on",paused); E.pause.title=paused?"다시 시작":"일시정지";
   E.exp.innerHTML=MINI_ICON.expand;
-  E.len.textContent=cur.length+"판";
-  fillPlate(E.plate, cur, 10);
-  E.next.textContent=cur.length?`다음 판 · ${cur.length+1}판째`:"다음 판";
+  const cur2 = S.standby ? "" : cur;
+  E.len.textContent = S.standby ? "-" : cur.length+"판";
+  fillPlate(E.plate, cur2, 10, !!S.standby);
+  E.next.textContent = S.standby ? "다음 판 · 대기 중" : (cur.length?`다음 판 · ${cur.length+1}판째`:"다음 판");
   const setLead=who=>{ for(const k of ["P","B"]){ E["c"+k].classList.toggle("lead",k===who); E["c"+k].classList.toggle("dim",!who); E["l"+k].hidden=k!==who; } E.cT.classList.toggle("lead",who==="T"); };
   if(S.observing){
     E.pP.textContent=E.pB.textContent=E.pT.textContent="-"; setLead(null); E.sP.style.width=E.sB.style.width="50%";
-    E.basis.textContent=""; E.note.textContent=cur.length?`${S.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)`:"게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.";
+    E.basis.textContent=""; E.note.textContent = S.standby ? "결과표가 보이지 않아요. 다른 화면이 나오는 중이면 기다립니다. 결과표가 다시 보이면 자동으로 이어서 기록해요." : (cur.length?`${S.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)`:"게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
   }else{
     const pr=S.probs, share=pr.P/(pr.P+pr.B);
     E.pP.textContent=pct1(pr.P); E.pB.textContent=pct1(pr.B); E.pT.textContent=pct1(pr.T);
@@ -1504,7 +1616,7 @@ function renderMini(){
   if(e){ const q=rateInfo(e); h+=`<div class="ln" style="border-top:1px solid var(--line);margin-top:.15rem;padding-top:.3rem"><span style="color:var(--mut)">직전 세트 ${e.hands}판${e.aborted?" (중도 종료)":e.partial?" (부분)":""}</span><span><b>${q.rate!==null?q.text:"-"}</b> <span class="tag ${q.cls}">${q.tag}</span></span></div>`; }
   E.score.innerHTML=h;
   E.perf.textContent=hasSource?`초당 ${runsPerSec}회 읽는 중`:"";
-  if(cur.length!==miniLastLen){ if(miniLastLen>=0 && cur.length){ E.hero.classList.remove("flash"); void E.hero.offsetWidth; E.hero.classList.add("flash"); } miniLastLen=cur.length; }
+  if(!S.standby && cur.length!==miniLastLen){ if(miniLastLen>=0 && cur.length){ E.hero.classList.remove("flash"); void E.hero.offsetWidth; E.hero.classList.add("flash"); } miniLastLen=cur.length; }
 }
 function miniToast(msg){ if(!mini) return; const t=mini.el.toast; t.textContent=msg; t.classList.add("show"); clearTimeout(miniToastTimer); miniToastTimer=setTimeout(()=>t.classList.remove("show"),3400); }
 function miniDing(){ if(!mini) return; const t=mini.el.ding; t.classList.add("on"); clearTimeout(miniDingTimer); miniDingTimer=setTimeout(()=>t.classList.remove("on"),1800); }
@@ -1549,7 +1661,7 @@ $("fileCsv").addEventListener("change", async e=>{
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -1771,7 +1883,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
