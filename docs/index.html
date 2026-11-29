@@ -304,6 +304,7 @@
           </div>
           <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
           <div class="field"><div>캡처 저장 위치<small>📷 캡처 버튼으로 저장하는 이미지(인식 박스 안만)를 넣을 폴더입니다. 한 번 고르면 기억합니다. 크롬·엣지에서만 폴더 선택이 되고, 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small></div><div><button class="small" id="btnCapDir2" type="button">폴더 선택</button> <span id="capDirName2" class="tiny muted"></span></div></div>
+          <div class="field"><div>자동 캡처<small><b>켬</b>: 세트가 최소 판 수(기본 55판)에 처음 도달하는 순간(이미 넘은 테이블에 들어온 경우는 들어온 즉시) 인식 박스를 자동으로 한 장 캡처해 저장합니다. 세트마다 한 번만 찍습니다. <b>끔</b>: 📷 캡처 버튼을 눌렀을 때만 저장합니다.</small></div><select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on">켬 (55판 이상 자동)</option></select></div>
           <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
       </details>
@@ -1020,7 +1021,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -1240,6 +1241,7 @@ function applyReading(rec, live=false){
   if(!longWarned && tracker.cur.length>warnLen){ longWarned=true; log(`${tracker.cur.length}판으로 ${warnLen}판을 넘었어요. 드문 경우지만 계속 기록하고 저장합니다.`); toast(`세트가 ${warnLen}판을 넘었어요. 계속 기록·저장합니다.`); }
   if(!checkpointDone && tracker.cur.length>=tracker.minLen && tracker.cur.length<=tracker.maxLen){
     checkpointDone=true;
+    if($("autoCap").value==="on") captureBox(true);   // 자동 캡처: 세트마다 최소 판 수에 처음 도달할 때 한 번
     if(tracker.addSet(tracker.cur,false)){
       saveSets(); countDiscard("savedIncomplete");
       if(firstSeenLen>=tracker.minLen){ log(`이미 ${tracker.cur.length}판 진행된 테이블이라 바로 저장함(미완결 세트)`); toast(`이미 ${tracker.cur.length}판이 진행된 테이블이라 지금까지의 결과를 바로 저장했어요. 다른 테이블로 옮기셔도 돼요.`); }
@@ -1427,7 +1429,9 @@ function idbRun(mode, fn){
 let capDir=null;
 async function loadCapDir(){ if(!FSA) return; try{ capDir=(await idbRun("readonly",st=>st.get("dir")))||null; }catch(e){ capDir=null; } renderCapDir(); }
 function renderCapDir(){
-  const t = !FSA ? "(이 브라우저는 폴더 선택 미지원: 다운로드 폴더에 저장)" : capDir ? "폴더: "+capDir.name : "저장 위치 미선택(다운로드 폴더)";
+  const au=$("autoCap")&&$("autoCap").value==="on"?" · 자동 캡처 켜짐":"";
+  const t0 = !FSA ? "(이 브라우저는 폴더 선택 미지원: 다운로드 폴더에 저장)" : capDir ? "폴더: "+capDir.name : "저장 위치 미선택(다운로드 폴더)";
+  const t=t0+au;
   const a=$("capDirName"), b=$("capDirName2"); if(a){ a.textContent=t; a.hidden=!hasSource; } if(b) b.textContent=t;
   const b2=$("btnCapDir2"); if(b2) b2.hidden=!FSA;
 }
@@ -1449,7 +1453,8 @@ function updateCapBtn(){
   try{ if(mini&&mini.el.cap) mini.el.cap.classList.toggle("on", ok); }catch(e){}
 }
 let capBusy=false;
-async function captureBox(){
+async function captureBox(auto=false){
+  if(auto!==true) auto=false;   // 클릭 이벤트 객체가 넘어오는 경우 방지
   if(capBusy) return; capBusy=true;
   try{
     const src=frameSource(); if(!src){ toast("캡처할 화면이 없어요. 먼저 게임 화면을 선택하세요."); return; }
@@ -1470,7 +1475,7 @@ async function captureBox(){
     } else if(capDir){ where="다운로드 폴더(폴더 권한이 필요해요: 큰 화면에서 '저장 위치'를 다시 눌러 주세요)"; }
     if(where.startsWith("다운로드")){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.style.display="none"; document.body.append(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(a.href); },4000); }
     const note = !tableOk||!n ? " · 결과표가 확인되지 않은 화면이에요" : n<minL ? ` · ${minL}판 미만이라 데이터 수집용으로는 부족해요` : "";
-    toast(`캡처 저장 (${where}) ${name}${note}`); log(`캡처 저장: ${name} → ${where}${note}`);
+    toast(`${auto?"자동 ":""}캡처 저장 (${where}) ${name}${note}`); log(`${auto?"자동 ":""}캡처 저장: ${name} → ${where}${note}`);
   }catch(e){ reportError(e); toast("캡처에 실패했어요."); }
   finally{ capBusy=false; }
 }
@@ -1836,7 +1841,7 @@ $("fileCsv").addEventListener("change", async e=>{
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
