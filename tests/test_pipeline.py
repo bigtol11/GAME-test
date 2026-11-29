@@ -65,7 +65,8 @@ def test_batch_dedupe_and_csv(tmp_path):
     # 다시 돌려도 추가되지 않음(누적 안전)
     st2 = batch(folder, out)
     assert st2["added"] == 0 and st2["duplicate"] == 6
-    rows = list(csv.DictReader(open(out, encoding="utf-8")))
+    with open(out, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
     assert [r["sequence"] for r in rows] == sets
 
 
@@ -97,3 +98,19 @@ def test_predict_prefix_behaviour():
 def test_prefix_vs_chance_fair_data():
     r = A.prefix_vs_chance(gen_sets(500, seed=31), 6, sims=60)
     assert r["p_two_sided"] > 0.001
+
+
+def test_user_defined_prefix_length():
+    sets = gen_sets(300, seed=41)
+    hist = sets[0][:14]
+    # 앞 6판만 기준으로 비교하면 12판 기준보다 일치 세트가 같거나 많다
+    n6 = len(A.match_prefix(hist, sets, 6))
+    n12 = len(A.match_prefix(hist, sets, 12))
+    assert n6 >= n12 >= 1
+    r = A.predict_prefix(hist, sets, min_n=1, start=6, length=6)
+    assert r["length"] == 6 and r["matched_sets"] == n6
+    # 기록이 기준 판 수보다 짧으면 관찰만
+    assert "관찰" in A.predict_prefix(hist[:8], sets, length=12)["verdict"]
+    # 사용자 지정 판 수로 리포트
+    rep = A.full_report(sets, ks=(3,), sims=20, prefix_lens=(6, 9, 18))
+    assert "앞 9판" in rep and "앞 18판" in rep

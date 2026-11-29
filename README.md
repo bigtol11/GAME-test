@@ -17,9 +17,18 @@ pip install -r requirements.txt
    `data/review.csv`에는 판 수가 60~67을 벗어나거나 인식이 애매한 이미지가 따로 기록됩니다. 확인 후 보정하세요.
 3. 분석 리포트 생성 → `data/report.md`
    ```
-   python -m baccarat.analyze data/sets.csv
+   python -m baccarat.analyze report data/sets.csv --prefix-lens 6,12,18 --ks 3,4,5,6
    ```
-4. 데이터가 늘면 1~3을 반복합니다(1000 → 2000 → 10000세트).
+   - `--prefix-lens`: 세트 앞부분 일치 검정에 쓸 판 수(원하는 만큼 직접 지정, 예: 6,9,12,18)
+   - `--ks`: 직전 k판 패턴 길이
+4. 현재 진행 중인 세트와 앞부분이 같은 과거 세트 찾기·다음 판 확률
+   ```
+   python -m baccarat.analyze match PBPTBTPPBPPP --csv data/sets.csv --length 6 --min-n 30
+   ```
+   - `--length`: 일치를 비교할 앞 판 수(생략하면 지금까지 전체). 6, 12, 18 등 자유롭게 지정
+   - `--min-n`: 확률을 보여 주기 위한 최소 일치 세트 수(미만이면 이론 확률 표시)
+   - `--start`: 이 판 수부터 예측(그 전에는 관찰, 기본 6)
+5. 데이터가 늘면 1~3을 반복합니다(1000 → 2000 → 10000세트).
 
 ## 리포트 내용
 - Q1 전체 P/B/T 비율 vs 이론값(8덱: B 45.86%, P 44.62%, T 9.52%)

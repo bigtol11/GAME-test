@@ -307,22 +307,35 @@ def predict(history: str, train_sets: list[str], ks=(3, 4, 5, 6), min_n: int = 3
     return out
 
 
-def predict_prefix(history: str, train_sets: list[str], min_n: int = 30, start: int = 6) -> dict:
-    """세트 처음부터 현재까지 기록(history)이 완전히 같은 과거 세트만 골라 다음 판 분포를 계산.
+def match_prefix(history: str, train_sets: list[str], length: int | None = None) -> list[tuple[int, str]]:
+    """세트 앞 length판이 현재 세트의 앞 length판과 완전히 같은 과거 세트 목록 [(번호, 세트)].
 
-    - 매칭 세트가 여러 개면 모두 합산(각 세트의 다음 판 결과를 센다).
-    - 매칭이 min_n 미만이면 확률 대신 이론값을 표시하고 원자료(건수)만 참고로 보여 준다.
-    - start 판 미만이면 관찰만 한다.
+    length=None 이면 지금까지 진행한 전체 판(자동 모드)을 기준으로 한다.
     """
-    L = len(history)
-    if L < start:
-        return {"mode": "prefix", "length": L, "verdict": f"관찰 중({start}판부터 예측)"}
+    L = len(history) if length is None else length
+    if L <= 0 or len(history) < L:
+        return []
+    key = history[:L]
+    return [(i, s) for i, s in enumerate(train_sets) if len(s) > L and s.startswith(key)]
+
+
+def predict_prefix(history: str, train_sets: list[str], min_n: int = 30, start: int = 6,
+                   length: int | None = None) -> dict:
+    """세트 앞부분이 현재와 완전히 같은 과거 세트를 골라 그 다음 판(L+1번째) 분포를 계산.
+
+    - start: 이 판 수 이전에는 관찰만 한다(기본 6).
+    - length: 일치를 비교할 앞 판 수. 지정하면 앞 length판만, None이면 지금까지 전체.
+      (length를 지정하면 history 길이가 length인 시점의 다음 판을 예측하는 것과 같다)
+    - 매칭 세트가 여러 개면 합산, min_n 미만이면 이론 확률을 표시한다.
+    """
+    L = len(history) if length is None else length
+    if len(history) < max(start, L):
+        return {"mode": "prefix", "length": L, "verdict": f"관찰 중({max(start, L)}판부터 예측)"}
     cnt = np.zeros(3, dtype=int)
-    matched = 0
-    for s in train_sets:
-        if len(s) > L and s.startswith(history):
-            matched += 1
-            cnt[IDX[s[L]]] += 1
+    hits = match_prefix(history, train_sets, L)
+    for _, s_ in hits:
+        cnt[IDX[s_[L]]] += 1
+    matched = len(hits)
     out = {"mode": "prefix", "length": L, "matched_sets": matched, "counts": dict(zip(SYMS, cnt.tolist()))}
     if matched < min_n:
         out.update(probs=dict(zip(SYMS, THEORY.round(4).tolist())),
@@ -337,25 +350,37 @@ def predict_prefix(history: str, train_sets: list[str], min_n: int = 30, start: 
 
 
 def prefix_vs_chance(sets: list[str], k: int = 6, sims: int = 200, seed: int = 0) -> dict:
-    """세트 앞 k판이 같은 세트 쌍이 무작위 대비 얼마나 많은가(사전 정해진 순서/재사용 탐지)."""
+    """세트 앞 k판이 같은 세트 쌍이 무작위 대비 얼마나 많은가(사전 정해진 순서/재사용 탐지).
+
+    두 독립 세트의 앞 k판이 같을 확률은 (Σp²)^k 이므로 기대 쌍 수는 해석적으로 구한다.
+    기대 쌍 수가 작으면(<30) 포아송 상측 확률(많이 겹치는 쪽)로, 크면 시뮬레이션 z로 판단한다.
+    """
     from collections import Counter
     rng = np.random.default_rng(seed)
 
     def pairs(prefixes):
         return sum(v * (v - 1) // 2 for v in Counter(prefixes).values())
-    obs = pairs([s[:k] for s in sets])
-    sim = []
-    for _ in range(sims):
-        fake = ["".join(SYMS[i] for i in rng.choice(3, size=k, p=THEORY)) for _ in sets]
-        sim.append(pairs(fake))
-    sim = np.array(sim, dtype=float)
-    z = (obs - sim.mean()) / sim.std(ddof=1)
-    return {"k": k, "observed_pairs": int(obs), "sim_mean": float(sim.mean()), "z": float(z),
-            "p_two_sided": float(2 * stats.norm.sf(abs(z)))}
+    n = len(sets)
+    obs = int(pairs([s[:k] for s in sets]))
+    lam = n * (n - 1) / 2 * float((THEORY ** 2).sum()) ** k
+    out = {"k": k, "observed_pairs": obs, "expected_pairs": lam}
+    if lam < 30:
+        out.update(test="poisson(상측: 무작위보다 많이 겹치는가)", p_upper=float(stats.poisson.sf(obs - 1, lam)))
+        out["p_two_sided"] = out["p_upper"]
+        out["sim_mean"] = lam
+        out["z"] = float("nan")
+        return out
+    sim = np.array([pairs(["".join(SYMS[i] for i in rng.choice(3, size=k, p=THEORY)) for _ in sets])
+                    for _ in range(sims)], dtype=float)
+    sd = sim.std(ddof=1)
+    z = (obs - sim.mean()) / sd if sd > 0 else 0.0
+    out.update(test="simulation z", sim_mean=float(sim.mean()), z=float(z),
+               p_two_sided=float(2 * stats.norm.sf(abs(z))))
+    return out
 
 
 # ---------------------------------------------------------------- 리포트
-def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100) -> str:
+def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100, prefix_lens=(6, 12)) -> str:
     L: list[str] = []
     br = base_rates(sets)
     L += ["# 바카라 데이터 분석 리포트", "",
@@ -379,9 +404,11 @@ def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100) -> str:
         r = pattern_recurrence(sets, k, sims=sims)
         L.append(f"| {k} | {r['observed']:.0f} | {r['sim_mean']:.0f} | {r['z']:.2f} | {r['p_two_sided']:.4f} |")
     L += ["", "## Q3-b. 세트 앞부분 일치(같은 시작 패턴을 가진 세트 쌍) vs 무작위", ""]
-    for k in (6, 12):
+    for k in prefix_lens:
         r = prefix_vs_chance(sets, k, sims=sims)
-        L.append(f"- 앞 {k}판: 관측 {r['observed_pairs']}쌍, 무작위 평균 {r['sim_mean']:.1f}쌍, z={r['z']:.2f}, p={r['p_two_sided']:.4f}")
+        zt = "" if r["z"] != r["z"] else f", z={r['z']:.2f}"
+        L.append(f"- 앞 {k}판: 관측 {r['observed_pairs']}쌍, 무작위 기대 {r['expected_pairs']:.1f}쌍{zt}, "
+                 f"p={r['p_two_sided']:.4f} ({r['test']})")
     L += ["", "## Q4. 학습/검증 분리: 학습 데이터의 유의 패턴이 새 데이터에서도 재현되는가", ""]
     for k in ks:
         h = holdout_validation(sets, k)
@@ -402,15 +429,42 @@ def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100) -> str:
     return "\n".join(L)
 
 
+def _ints(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in text.replace(" ", "").split(",") if x)
+
+
 if __name__ == "__main__":
     import argparse
 
-    ap = argparse.ArgumentParser(description="sets.csv 분석 리포트")
-    ap.add_argument("csv", nargs="?", default="data/sets.csv")
-    ap.add_argument("--out", default="data/report.md")
-    ap.add_argument("--sims", type=int, default=100)
+    ap = argparse.ArgumentParser(description="sets.csv 분석 / 일치 세트 검색")
+    sub = ap.add_subparsers(dest="cmd")
+
+    r = sub.add_parser("report", help="분석 리포트 생성")
+    r.add_argument("csv", nargs="?", default="data/sets.csv")
+    r.add_argument("--out", default="data/report.md")
+    r.add_argument("--sims", type=int, default=100)
+    r.add_argument("--prefix-lens", default="6,12", help="세트 앞부분 일치 검정 판 수(쉼표). 예: 6,12,18")
+    r.add_argument("--ks", default="3,4,5,6,7", help="직전 k판 패턴 길이(쉼표)")
+
+    m = sub.add_parser("match", help="현재 진행 기록과 앞부분이 일치하는 과거 세트 찾기·다음 판 확률")
+    m.add_argument("history", help="현재 세트 진행 기록, 예: PBPTBTPPB")
+    m.add_argument("--csv", default="data/sets.csv")
+    m.add_argument("--length", type=int, default=None, help="일치를 비교할 앞 판 수(생략하면 지금까지 전체)")
+    m.add_argument("--min-n", type=int, default=30, help="확률 표시에 필요한 최소 일치 세트 수")
+    m.add_argument("--start", type=int, default=6, help="이 판 수부터 예측(그 전에는 관찰)")
+    m.add_argument("--show", type=int, default=5, help="일치 세트 예시 출력 개수")
+
     a = ap.parse_args()
-    rep = full_report(load_sets(a.csv), sims=a.sims)
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(rep, encoding="utf-8")
-    print(rep)
+    if a.cmd == "match":
+        sets = load_sets(a.csv)
+        res = predict_prefix(a.history.upper(), sets, min_n=a.min_n, start=a.start, length=a.length)
+        print(res)
+        for i, s_ in match_prefix(a.history.upper(), sets, a.length)[: a.show]:
+            print(f"  세트#{i}: {s_}")
+    else:
+        if a.cmd is None:  # 하위 호환: python -m baccarat.analyze data/sets.csv
+            a = ap.parse_args(["report"] + __import__("sys").argv[1:])
+        rep = full_report(load_sets(a.csv), ks=_ints(a.ks), sims=a.sims, prefix_lens=_ints(a.prefix_lens))
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(rep, encoding="utf-8")
+        print(rep)
