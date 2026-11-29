@@ -579,6 +579,7 @@ function tick(){
   if(!drawFrame()) return;
   if(paused) return;
   const cap=captureRegion(), rec=recognize(cap.img);
+  { const d=cap.img.data; let sum=0,n=0; for(let i=0;i<d.length;i+=64){ sum+=d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11; n++; } rec.lum=n?sum/n:0; rec.size=cap.img.width+"x"+cap.img.height; }
   drawDots(rec, cap); drawZoom(rec, cap); lastReading=rec;
   tracker.minLen=Number($("minLen").value)||55;
   for(const e of tracker.feed(rec.seq)){
@@ -622,7 +623,9 @@ function updateGuide(){
   if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; return; }
   if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; return; }
   if(!reading){
-    setStep(2); setBanner("warn","2단계: 표를 아직 찾지 못했어요. 주황 박스를 결과표(색 원이 모인 격자) 위로 옮겨서 표 안쪽만 덮어 주세요.");
+    setStep(2);
+    if(lastReading && lastReading.lum<12) setBanner("warn","박스 안이 거의 검게 들어오고 있어요. 화면 공유가 제대로 안 되었을 수 있어요. '다른 화면 선택'으로 게임이 열린 탭이나 창을 다시 골라 보세요.");
+    else setBanner("warn","박스 안에서 결과(색 원)를 찾지 못했어요. ① 아래 '확대한 모습'에 표 격자가 보이는지 ② 박스가 표 격자만 덮고 있는지 ③ 방금 새 세트가 시작되어 표가 비어 있는 건 아닌지 확인해 보세요.");
     ps.className="tag warn"; ps.textContent="표를 찾는 중"; return;
   }
   setStep(3);
