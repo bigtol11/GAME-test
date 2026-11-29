@@ -294,7 +294,7 @@
           <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
           <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
-          <div class="field"><div>한 판 최소 소요 시간(초)<small>실제 게임은 한 판에 15초쯤 걸리므로, 직전에 새 판을 읽은 뒤 이 시간 안에 또 판이 늘어나는 읽기는 오인식으로 보고 무시합니다. 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="6"></div>
+          <div class="field"><div>한 판 최소 소요 시간(초)<small>직전에 새 판을 읽은 뒤 이 시간 안에 또 판이 늘어나는 읽기는 오인식으로 보고 잠시 보류합니다(빠른 게임은 2초 안팎 권장). 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="2"></div>
           <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
           </div>
@@ -981,7 +981,7 @@ class Tracker{
     if(kd.k==="empty"){ this._finish(events); this.cur=""; this.lastGrowAt=0; events.push({type:"reset"}); return events; }
     if(kd.k==="grow"){
       if(opts.holdMs>0 && this.cur!=="" && now-(this.candSince||0)<opts.holdMs){ this.cand=seq; this.candN=kd.need; return events; }   // 새 칸은 같은 값으로 일정 시간 유지돼야 결과로 인정(깜박이는 안내 칸 무시)
-      if(this.cur!=="" && minHand>0 && now-(this.lastGrowAt||0)<minHand){ events.push({type:"ignored", reason:"too-fast"}); return events; }
+      if(this.cur!=="" && minHand>0 && now-(this.lastGrowAt||0)<minHand){ this.cand=seq; this.candN=kd.need; events.push({type:"ignored", reason:"too-fast"}); return events; }   // 버리지 않고 시간이 지나면 반영(그 사이 다음 판이 와도 한꺼번에 늘지 않게)
       this.cur=seq; this.lastGrowAt=now; events.push({type:"grow"}); return events;
     }
     if(kd.k==="shrink"){
@@ -1020,7 +1020,8 @@ let soundOn=true;
 function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
-    if(c.ver!==2) delete c.minLen;   // 기본 최소 판 수가 55 → 50(약 80%)으로 바뀜
+    if(!(c.ver>=2)) delete c.minLen;
+    if(!(c.ver>=3)) delete c.minHandSec;   // 기본값 6초 → 2초(빠른 게임에서 판이 한꺼번에 늘어 채점 표시가 빠짐)   // 기본 최소 판 수가 55 → 50(약 80%)으로 바뀜
     if(c.region) region=c.region;
     if(c.soundOn===false) soundOn=false;
     for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
@@ -1030,7 +1031,7 @@ function loadCfg(){
   }catch(e){}
 }
 function saveCfg(){
-  try{ const c={region, soundOn, ver:2}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
+  try{ const c={region, soundOn, ver:3}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
 const incKey="bac_incomplete_v1";
 function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
@@ -1134,7 +1135,7 @@ function drawZoom(rec, cap){
   const k=W/cap.canvas.width; g.textAlign="center"; g.textBaseline="middle";
   if(!rec.valid){ g.fillStyle="rgba(20,20,30,.45)"; g.fillRect(0,0,W,H); g.fillStyle="#fff"; g.font="600 14px system-ui,sans-serif"; g.fillText("결과표가 아닌 화면 — 대기 중", W/2, H/2); }
   g.strokeStyle="#ffa94d"; g.lineWidth=2; for(const c of (rec.rejected||[])){ const X=c.cx*k, Y=c.cy*k; g.beginPath(); g.moveTo(X-6,Y-6); g.lineTo(X+6,Y+6); g.moveTo(X+6,Y-6); g.lineTo(X-6,Y+6); g.stroke(); }
-  const r=Math.max(7, Math.min(16, Math.sqrt(W*H/Math.max(1,rec.cells.length+6))*0.22));
+  const lt=rec.lattice, r=(lt&&lt.px>0&&lt.py>0) ? Math.max(5, Math.min(18, 0.44*Math.min(lt.px,lt.py)*k)) : Math.max(7, Math.min(16, Math.sqrt(W*H/Math.max(1,rec.cells.length+6))*0.22));   // 칸 간격에 맞춰 그려서 겹치지 않게
   g.font=`700 ${Math.round(r*1.2)}px system-ui,sans-serif`;
   for(const c of rec.cells){
     g.beginPath(); g.arc(c.cx*k,c.cy*k,r,0,Math.PI*2); g.fillStyle=SYMCOL[c.sym]; g.fill();
@@ -1212,7 +1213,7 @@ function applyReading(rec, live=false){
   const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
   for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
-  if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
+  if(pending && prevLen===pending.len && tracker.cur.length>prevLen && evs.some(e=>e.type==="grow")) resolvePending();   // 한꺼번에 여러 칸 늘어도 첫 칸은 채점
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
     if(e.type==="saved" && e.complete===false){
@@ -1984,7 +1985,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={periodLattice, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
