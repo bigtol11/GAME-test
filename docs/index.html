@@ -121,6 +121,29 @@
   body.slim .steps{display:none}
   .mini{padding:10px;border:0;border-radius:0;box-shadow:none}
   .mini h2{font-size:14px}
+  #hero{margin-top:12px;border:1px solid var(--line);border-radius:16px;padding:12px;background:var(--panel)}
+  #hero.flash{animation:heroflash .8s ease-out}
+  @keyframes heroflash{0%{box-shadow:0 0 0 0 rgba(240,140,0,.6)}100%{box-shadow:0 0 0 16px rgba(240,140,0,0)}}
+  @media (prefers-reduced-motion: reduce){#hero.flash{animation:none}}
+  .heroHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .heroHead b{font-size:17px}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 8px}
+  .big{--c:var(--P);border:3px solid var(--line);border-radius:16px;padding:12px 6px 10px;text-align:center;background:var(--soft)}
+  .big.B{--c:var(--B)}
+  .big .nm{font-size:14px;color:var(--muted);font-weight:600}
+  .big .pc{font-size:40px;font-weight:800;line-height:1.1;color:var(--c);font-variant-numeric:tabular-nums}
+  .big.dim .pc{opacity:.7}
+  .big.lead{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel))}
+  .lead-badge{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:var(--c);color:#fff;font-size:12.5px;font-weight:700}
+  .split{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--soft);border:1px solid var(--line)}
+  .split i{display:block;height:100%;transition:width .25s}
+  #spP{background:var(--P)} #spB{background:var(--B)}
+  .splitTxt{margin-top:4px;text-align:center}
+  .tieRow{margin-top:6px;text-align:center;color:var(--muted)} .tieRow b{color:var(--T)}
+  .heroNote{margin-top:8px;padding:8px 10px;border-radius:10px;font-size:13.5px;line-height:1.45;background:var(--soft);color:var(--ink)}
+  .heroNote.warn{background:var(--warnbg);color:var(--warn)} .heroNote.ok{background:var(--okbg);color:var(--ok)} .heroNote.info{background:var(--infobg);color:var(--info)}
+  .mini .big .pc{font-size:32px} .mini .big{padding:8px 4px;border-radius:14px} .mini .heroNote{font-size:12.5px;padding:6px 8px}
+  .mini #hero{padding:8px;margin-top:8px} .mini .heroHead b{font-size:15px}
   .mini .tiles{gap:6px;margin:4px 0 6px}
   .mini .tile{padding:7px 3px;border-radius:10px}
   .mini .tile .nm{font-size:12px} .mini .tile .pc{font-size:23px} .mini .tile .ci{font-size:10.5px}
@@ -222,6 +245,7 @@
           <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
           <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
           <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
+          <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리가 안 나면 크롬 탭의 소리 차단 여부와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="60" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
         </div>
       </details>
@@ -237,7 +261,7 @@
         <div class="card" id="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <h2 style="margin:0">지금 상태</h2>
-            <button class="small hide-mini" id="btnPip">작은 창으로 띄우기</button>
+            <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" id="btnSound" aria-pressed="true">소리 켜짐</button><button class="small hide-mini" id="btnPip">작은 창으로 띄우기</button></span>
           </div>
           <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div>
 
@@ -247,14 +271,18 @@
           <div class="tiny muted" id="ageInfo"></div>
           <div class="tiny muted hide-mini" id="perfInfo"></div>
 
-          <h2 style="margin-top:12px">다음 판 확률 <span class="tiny muted" id="nextNo" style="font-weight:400"></span></h2>
-          <div class="tiny muted" id="modeInfo" style="margin:-6px 0 4px"></div>
-          <div class="tiles" id="tiles">
-            <div class="tile P"><div class="nm">플레이어 P</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
-            <div class="tile B"><div class="nm">뱅커 B</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
-            <div class="tile T"><div class="nm">무 T</div><div class="pc">-</div><div class="ci">&nbsp;</div></div>
+          <div id="hero">
+            <div class="heroHead"><b id="heroNo">다음 판 확률</b><span class="muted tiny" id="modeInfo"></span></div>
+            <div class="duo">
+              <div class="big P" id="bigP"><div class="nm">플레이어 P</div><div class="pc" id="pcP">-</div><div class="lead-badge" id="bdP" hidden>▲ 더 높음</div></div>
+              <div class="big B" id="bigB"><div class="nm">뱅커 B</div><div class="pc" id="pcB">-</div><div class="lead-badge" id="bdB" hidden>▲ 더 높음</div></div>
+            </div>
+            <div class="split" id="split" aria-hidden="true"><i id="spP" style="width:50%"></i><i id="spB" style="width:50%"></i></div>
+            <div class="tiny muted splitTxt" id="splitTxt"></div>
+            <div class="tieRow tiny">무 T <b id="pcT">-</b></div>
+            <div id="heroNote" class="heroNote info">게임 화면을 선택하면 여기에 다음 판 확률이 표시됩니다.</div>
           </div>
-          <div id="verdict" class="tiny"></div>
+          <div id="verdict" class="tiny muted" style="margin-top:6px"></div>
 
           <details class="hide-mini" style="margin-top:12px;border:0;padding:0;background:none">
             <summary style="padding:4px 0;font-weight:500;color:var(--muted)">직전 몇 판 패턴으로 본 참고 표</summary>
@@ -548,17 +576,19 @@ const tracker=new Tracker();
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol"];
+let soundOn=true;
 function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
     if(c.region) region=c.region;
+    if(c.soundOn===false) soundOn=false;
     for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
     JSON.parse(localStorage.getItem(setsKey)||"[]").forEach(x=>tracker.addSet(x));
   }catch(e){}
 }
 function saveCfg(){
-  try{ const c={region}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
+  try{ const c={region, soundOn}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
 function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); }catch(e){} }
 function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }catch(e){ return 0; } }
@@ -665,6 +695,27 @@ function drawZoom(rec, cap){
   }
 }
 
+/* --- 알림 소리 '띵동' (파일 없이 브라우저가 직접 만든다) --- */
+let audioCtx=null;
+function getAudio(){
+  if(!audioCtx){ try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
+  return audioCtx;
+}
+function ding(){
+  const ac=getAudio(); if(!ac) return;
+  const vol=Math.min(1, Math.max(0, (Number($("soundVol").value)||0)/100))*0.5; if(vol<=0) return;
+  const t=ac.currentTime;
+  const tone=(freq,at,dur)=>{
+    const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.value=freq; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0.0001,t+at); g.gain.linearRampToValueAtTime(vol,t+at+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+at+dur);
+    o.start(t+at); o.stop(t+at+dur+0.03);
+  };
+  tone(880,0,0.45);       // 띵
+  tone(659.25,0.2,0.75);  // 동
+}
+function renderSoundBtn(){ const b=$("btnSound"); if(!b) return; b.textContent=soundOn?"소리 켜짐":"소리 꺼짐"; b.setAttribute("aria-pressed", soundOn?"true":"false"); }
+
 /* --- 읽기: 새 화면이 도착할 때마다 호출(읽기 간격 이상 지났을 때만 실제로 인식) --- */
 function process(){
   const src=frameSource(); if(!src||paused) return;
@@ -682,7 +733,9 @@ function process(){
   lastReading=rec;
   if(show){ drawDots(rec, cap); drawZoom(rec, cap); }
   tracker.minLen=Number($("minLen").value)||55;
+  const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq);
+  if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
     if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
     else if(e.type==="duplicate") log("이미 저장된 세트라 건너뜀");
@@ -738,6 +791,11 @@ function updateGuide(){
 
 /* --- 결과 표시 --- */
 const pct=v=>(v*100).toFixed(1)+"%";
+let lastHeroLen=0;
+function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
+  const x=Math.abs(z)/Math.SQRT2, t=1/(1+0.5*x);
+  return t*Math.exp(-x*x-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));
+}
 function render(){
   updateGuide();
   const cur=tracker.cur, sets=tracker.sets;
@@ -748,28 +806,41 @@ function render(){
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
   const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
   const pr=predictPrefix(cur, sets, {length, minN, start});
-  const tiles=$("tiles").children;
-  $("nextNo").textContent = cur.length ? `(${cur.length+1}판째)` : "";
+  const heroEl=$("hero");
+  $("heroNo").textContent = cur.length ? `다음 판 확률 (${cur.length+1}판째)` : "다음 판 확률";
+  const setLead=(who)=>{ for(const k of ["P","B"]){ $("big"+k).classList.toggle("lead", k===who); $("big"+k).classList.toggle("dim", !who); $("bd"+k).hidden = k!==who; } };
+  const note=(kind,text)=>{ const n=$("heroNote"); n.className="heroNote "+kind; n.textContent=text; };
   if(pr.observing){
     $("modeInfo").textContent="";
-    for(const t of tiles){ t.querySelector(".pc").textContent="-"; t.querySelector(".ci").innerHTML="&nbsp;"; }
-    $("verdict").innerHTML=`<span class="tag">지켜보는 중</span> ${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)`;
+    $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
+    setLead(null); $("spP").style.width=$("spB").style.width="50%"; $("splitTxt").textContent="";
+    note("info", cur.length ? `${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)` : "게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
+    $("verdict").textContent="";
   }else{
-    let basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs=pr.probs, ci=pr.ci, v=pr.verdict, counts=pr.counts, n=pr.matched;
+    let basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs=pr.probs, v=pr.verdict, counts=pr.counts, n=pr.matched;
     if(!v.ok){   // 앞부분이 같은 세트가 부족하면: 직전 8판 → 3판이 같은 모든 경우로 대체
       for(let k=8;k>=3;k--){
         const r=predictSliding(cur, sets, k, minN);
-        if(r && r.verdict.ok){ basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; ci=r.ci; v=r.verdict; counts=r.counts; n=r.n; break; }
+        if(r && r.verdict.ok){ basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; break; }
       }
     }
     $("modeInfo").textContent=basis;
-    ["P","B","T"].forEach((sym,i)=>{
-      tiles[i].querySelector(".pc").textContent=pct(probs[sym]);
-      tiles[i].querySelector(".ci").textContent = ci ? `${pct(ci[sym][0])}~${pct(ci[sym][1])}` : "이론값";
-    });
-    $("verdict").innerHTML=`<span class="tag ${v.ok?"ok":"warn"}">${v.ok?"표본 충분":"표본 부족"}</span> ${v.txt}`+
-      (n?`<div class="muted" style="margin-top:4px">그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}</div>`:"");
+    $("pcP").textContent=pct(probs.P); $("pcB").textContent=pct(probs.B); $("pcT").textContent=pct(probs.T);
+    const share=probs.P/(probs.P+probs.B);
+    $("spP").style.width=(share*100).toFixed(1)+"%"; $("spB").style.width=((1-share)*100).toFixed(1)+"%";
+    $("splitTxt").textContent=`무 제외 비율  P ${(share*100).toFixed(1)} : B ${((1-share)*100).toFixed(1)}`;
+    if(!v.ok){
+      setLead(null);
+      note("warn", `아직 비교할 과거 데이터가 부족해서 이론 확률을 보여 드려요. 예측이 아니라 기본값이라 판이 바뀌어도 숫자가 같습니다. (${v.txt})`);
+    }else{
+      const lead=probs.P>=probs.B?"P":"B"; setLead(lead);
+      const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z), diff=Math.abs(probs.P-probs.B)*100;
+      if(pv>=0.05) note("info", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐지만, 우연으로도 충분히 나오는 차이예요. (근거 ${n}건)`);
+      else note("ok", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요. (근거 ${n}건, p=${pv<0.001?"<0.001":pv.toFixed(3)}) 패턴 수가 많아 우연일 수 있으니 검증 전에는 참고만 하세요.`);
+    }
+    $("verdict").textContent = n ? `그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}` : "";
   }
+  if(cur.length!==lastHeroLen){ lastHeroLen=cur.length; if(cur.length){ heroEl.classList.remove("flash"); void heroEl.offsetWidth; heroEl.classList.add("flash"); } }
   const tb=$("slide").querySelector("tbody"); tb.textContent="";
   for(const k of [3,4,5,6]){
     const r=predictSliding(cur, sets, k, minN); if(!r) continue;
@@ -803,6 +874,7 @@ async function attachStream(stream){
   }
 }
 async function chooseScreen(){
+  getAudio();
   try{
     const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30}}, audio:false});
     await attachStream(stream);
@@ -815,14 +887,14 @@ $("btnShare").addEventListener("click", chooseScreen);
 $("btnShare2").addEventListener("click", chooseScreen);
 $("fileImg").addEventListener("change", e=>{
   const f=e.target.files[0]; if(!f) return;
-  const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
+  getAudio(); const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
   img.src=URL.createObjectURL(f); e.target.value="";
 });
 $("btnPause").addEventListener("click", ()=>{ paused=!paused; render(); });
 async function openPip(){
   if(!("documentPictureInPicture" in window)){ toast("작은 창은 최신 크롬에서만 열 수 있어요."); return; }
   try{
-    pipWin=await documentPictureInPicture.requestWindow({width:300,height:340});
+    pipWin=await documentPictureInPicture.requestWindow({width:320,height:480});
     for(const sheet of document.styleSheets){ try{ const st=pipWin.document.createElement("style"); st.textContent=[...sheet.cssRules].map(r=>r.cssText).join("\n"); pipWin.document.head.append(st);}catch(e){} }
     const cs=getComputedStyle(document.body);
     pipWin.document.body.style.cssText=`margin:0;padding:8px;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
@@ -856,6 +928,10 @@ $("fileCsv").addEventListener("change", async e=>{
 });
 for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
+$("soundVol").addEventListener("change", saveCfg);
+$("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); });
+$("btnSoundTest").addEventListener("click", ()=>ding());
+renderSoundBtn();
 window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
 
 
@@ -988,7 +1064,7 @@ render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
