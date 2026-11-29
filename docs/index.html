@@ -37,6 +37,7 @@
   button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
   button.big{min-height:52px;padding:12px 22px;font-size:17px}
   button.small,.btn.small{min-height:34px;padding:4px 12px;font-size:13px}
+  #btnCap.ok{background:#1f9d57;border-color:#1f9d57;color:#fff;font-weight:600}
   .top{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
   .steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
   .steps li{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:14px}
@@ -261,6 +262,9 @@
           <button id="btnShare2" class="small" hidden>다른 화면 선택</button>
           <label class="btn small" for="fileImg" id="lblImg2" hidden>이미지로 시험</label>
           <button id="btnPause" class="small" hidden>일시정지</button>
+          <button id="btnCap" class="small" hidden title="인식 박스 안만 원본 화질로 저장합니다">📷 캡처</button>
+          <button id="btnCapDir" class="small" hidden title="캡처 이미지를 저장할 폴더를 고릅니다">저장 위치</button>
+          <span id="capDirName" class="tiny muted" hidden></span>
           <span class="spacer"></span>
           <span class="tiny muted">주황 박스: 끌어서 이동 · 모서리를 끌어 크기 조절 · 방향키로 미세 조정</span>
         </div>
@@ -299,6 +303,7 @@
           <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
           </div>
           <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
+          <div class="field"><div>캡처 저장 위치<small>📷 캡처 버튼으로 저장하는 이미지(인식 박스 안만)를 넣을 폴더입니다. 한 번 고르면 기억합니다. 크롬·엣지에서만 폴더 선택이 되고, 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small></div><div><button class="small" id="btnCapDir2" type="button">폴더 선택</button> <span id="capDirName2" class="tiny muted"></span></div></div>
           <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
       </details>
@@ -1267,7 +1272,8 @@ function surfaceWarn(){
 }
 function updateGuide(){
   $("empty").hidden = hasSource;
-  for(const id of ["btnShare2","lblImg2","btnPause"]) $(id).hidden = !hasSource;
+  for(const id of ["btnShare2","lblImg2","btnPause","btnCap"]) $(id).hidden = !hasSource;
+  $("btnCapDir").hidden = !hasSource || !FSA; renderCapDir();
   $("zoomWrap").hidden = !hasSource;
   $("box").style.display = hasSource ? "" : "none";
   $("btnPause").textContent = paused ? "다시 시작" : "일시정지";
@@ -1409,6 +1415,65 @@ function saveDiagnostic(){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(info,null,1)],{type:"application/json"}));
   a.download=`인식진단_${new Date().toISOString().replace(/[:.]/g,"-")}.json`; a.click(); toast("인식 진단 파일을 저장했어요.");
 }
+/* --- 인식 박스만 캡처해서 저장 (빅데이터 수집용: 55판 이상인 화면을 빠르게 모을 때) --- */
+const FSA = typeof window.showDirectoryPicker==="function";
+function idbRun(mode, fn){
+  return new Promise((res,rej)=>{ try{
+    const rq=indexedDB.open("bac_fs",1); rq.onupgradeneeded=()=>rq.result.createObjectStore("h");
+    rq.onsuccess=()=>{ const db=rq.result, tx=db.transaction("h",mode); let r; try{ r=fn(tx.objectStore("h")); }catch(e){ db.close(); rej(e); return; } tx.oncomplete=()=>{ db.close(); res(r&&r.result); }; tx.onerror=tx.onabort=()=>{ db.close(); rej(tx.error); }; };
+    rq.onerror=()=>rej(rq.error);
+  }catch(e){ rej(e); } });
+}
+let capDir=null;
+async function loadCapDir(){ if(!FSA) return; try{ capDir=(await idbRun("readonly",st=>st.get("dir")))||null; }catch(e){ capDir=null; } renderCapDir(); }
+function renderCapDir(){
+  const t = !FSA ? "(이 브라우저는 폴더 선택 미지원: 다운로드 폴더에 저장)" : capDir ? "폴더: "+capDir.name : "저장 위치 미선택(다운로드 폴더)";
+  const a=$("capDirName"), b=$("capDirName2"); if(a){ a.textContent=t; a.hidden=!hasSource; } if(b) b.textContent=t;
+  const b2=$("btnCapDir2"); if(b2) b2.hidden=!FSA;
+}
+async function pickCapDir(){
+  if(!FSA){ toast("이 브라우저는 폴더 선택을 지원하지 않아요. 크롬이나 엣지를 쓰시거나, 다운로드 폴더에 저장됩니다."); return; }
+  try{
+    const h=await window.showDirectoryPicker({id:"bac-capture", mode:"readwrite"});
+    capDir=h; try{ await idbRun("readwrite",st=>st.put(h,"dir")); }catch(e){}
+    renderCapDir(); toast(`캡처 저장 위치: ${h.name}`);
+  }catch(e){ if(e&&e.name!=="AbortError") toast("저장 위치를 고르지 못했어요: "+(e.message||e)); }
+}
+async function capDirReady(){
+  if(!capDir) return false;
+  try{ let p=await capDir.queryPermission({mode:"readwrite"}); if(p!=="granted") p=await capDir.requestPermission({mode:"readwrite"}); return p==="granted"; }catch(e){ return false; }
+}
+function updateCapBtn(){
+  const n=tracker.cur.length, ok=tableOk && n>=(Number($("minLen").value)||55);
+  const b=$("btnCap"); if(b){ b.textContent = tableOk && n ? `📷 캡처 · ${n}판${ok?" ✔":""}` : "📷 캡처"; b.classList.toggle("ok", ok); }
+  try{ if(mini&&mini.el.cap) mini.el.cap.classList.toggle("on", ok); }catch(e){}
+}
+let capBusy=false;
+async function captureBox(){
+  if(capBusy) return; capBusy=true;
+  try{
+    const src=frameSource(); if(!src){ toast("캡처할 화면이 없어요. 먼저 게임 화면을 선택하세요."); return; }
+    const sx=Math.round(region.x*srcW), sy=Math.round(region.y*srcH), sw=Math.max(8,Math.round(region.w*srcW)), sh=Math.max(8,Math.round(region.h*srcH));
+    const c=document.createElement("canvas"); c.width=sw; c.height=sh; const g=c.getContext("2d");
+    try{ g.drawImage(src.el, sx,sy,sw,sh, 0,0,sw,sh); }
+    catch(e){ c.width=capCanvas.width; c.height=capCanvas.height; c.getContext("2d").drawImage(capCanvas,0,0); }   // 프레임이 막 닫힌 순간이면 직전 읽기 이미지를 사용
+    const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+    if(!blob){ toast("캡처 이미지를 만들지 못했어요."); return; }
+    const d=new Date(), z=v=>String(v).padStart(2,"0");
+    const stamp=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+    const n=tracker.cur.length, minL=Number($("minLen").value)||55;
+    const name=`캡처_${stamp}_${tableOk&&n?n+"판":"표미확인"}.png`;
+    let where="다운로드 폴더";
+    if(await capDirReady()){
+      try{ const fh=await capDir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); where=capDir.name; }
+      catch(e){ capDir=null; renderCapDir(); where="다운로드 폴더(저장 폴더에 쓰지 못함)"; }
+    } else if(capDir){ where="다운로드 폴더(폴더 권한이 필요해요: 큰 화면에서 '저장 위치'를 다시 눌러 주세요)"; }
+    if(where.startsWith("다운로드")){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.style.display="none"; document.body.append(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(a.href); },4000); }
+    const note = !tableOk||!n ? " · 결과표가 확인되지 않은 화면이에요" : n<minL ? ` · ${minL}판 미만이라 데이터 수집용으로는 부족해요` : "";
+    toast(`캡처 저장 (${where}) ${name}${note}`); log(`캡처 저장: ${name} → ${where}${note}`);
+  }catch(e){ reportError(e); toast("캡처에 실패했어요."); }
+  finally{ capBusy=false; }
+}
 function renderPlate(cur){ fillPlate($("plate"), cur, 11); }
 let lastHeroLen=0;
 function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
@@ -1428,7 +1493,7 @@ function renderStandby(){
   renderScore();
 }
 function render(){
-  updateGuide();
+  updateGuide(); try{ updateCapBtn(); }catch(e){}
   if(hasSource && !paused && !tableOk && !stalled){ renderStandby(); return; }   // 결과표가 아닌 화면: 아무것도 표시하지 않고 대기
   const cur=tracker.cur, sets=tracker.sets;
   renderPlate(cur);
@@ -1565,6 +1630,9 @@ $("fileImg").addEventListener("change", e=>{
   img.src=URL.createObjectURL(f); e.target.value="";
 });
 $("btnPause").addEventListener("click", togglePause);
+$("btnCap").addEventListener("click", captureBox);
+$("btnCapDir").addEventListener("click", pickCapDir);
+$("btnCapDir2").addEventListener("click", pickCapDir);
 $("btnDiag").addEventListener("click", saveDiagnostic);
 /* ===================================================================
  * 작은 창(미니): 패널을 옮기지 않고 전용 화면을 새로 그려서 갱신한다.
@@ -1575,6 +1643,7 @@ const MINI_ICON={
   mute:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
   pause:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 5v14"/><path d="M16 5v14"/></svg>',
   play:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  cam:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>',
   expand:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>'
 };
 const MINI_CSS=`
@@ -1652,6 +1721,7 @@ const MINI_HTML=`
   <header class="top">
     <div class="st"><span class="dot idle" id="m-dot"></span><span id="m-st">대기 중</span></div>
     <div class="btns">
+      <button id="m-cap" aria-label="박스 캡처" title="인식 박스 캡처 저장"></button>
       <button id="m-snd" aria-label="소리 켜기/끄기"></button>
       <button id="m-pause" aria-label="일시정지/다시 시작"></button>
       <button id="m-exp" aria-label="큰 화면으로 돌아가기" title="큰 화면으로 돌아가기"></button>
@@ -1684,7 +1754,8 @@ function mountMini(win){
   d.body.innerHTML=MINI_HTML;
   const g=id=>d.getElementById(id);
   const el={};
-  for(const k of ["dot","st","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero"]) el[k]=g("m-"+k);
+  for(const k of ["dot","st","cap","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero"]) el[k]=g("m-"+k);
+  el.cap.innerHTML=MINI_ICON.cam; el.cap.addEventListener("click", captureBox);
   el.snd.addEventListener("click", toggleSound);
   el.pause.addEventListener("click", togglePause);
   el.exp.addEventListener("click", ()=>{ closeMini(); try{ window.focus(); }catch(e){} });
@@ -1998,7 +2069,7 @@ setInterval(()=>{   // 새 화면이 오래 안 오면 알린다(게임 창이 �
   const st = hasSource && !imgSrc && !paused && (performance.now()-lastFrameTs>6000);
   if(st!==stalled){ stalled=st; try{ render(); }catch(e){ reportError(e); } }
 }, 2000);
-loadCfg(); loadScore(); loadLog(); loadDiscard(); renderBox(); render(); renderLastSet();
+loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); renderBox(); render(); renderLastSet();
 </script>
 </body>
 </html>
