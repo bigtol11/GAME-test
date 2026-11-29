@@ -170,6 +170,12 @@
   .mini .scoreBox{font-size:12px;padding:6px 8px;margin-top:8px}
   .dingTag{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;opacity:0;transition:opacity .15s}
   .dingTag.on{opacity:1}
+  .road.sm{--rc:11px;gap:1px;padding:3px 4px 4px 3px;margin-top:2px}
+  .drow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;margin-top:4px} .dl{font-size:12px;color:var(--muted)}
+  .dc{position:relative;width:var(--rc);height:var(--rc);box-sizing:border-box;border-radius:50%}
+  .dc.cr{color:var(--B)} .dc.cb{color:var(--P)}
+  .dc.ring{border:2px solid currentColor} .dc.dot{background:currentColor}
+  .dc.slash{border-radius:0} .dc.slash::after{content:"";position:absolute;left:50%;top:-1px;bottom:-1px;width:2px;margin-left:-1px;transform:rotate(45deg);background:currentColor}
   .logChart{display:flex;align-items:flex-end;gap:3px;height:100px;border-bottom:1px solid var(--line);position:relative;margin:12px 0 4px;padding:0 2px}
   .logChart::after{content:"";position:absolute;left:0;right:0;bottom:50%;border-top:1px dashed var(--muted);pointer-events:none}
   .logChart i{display:block;flex:1;min-width:5px;max-width:26px;border-radius:3px 3px 0 0;background:#1f9d55}
@@ -286,6 +292,7 @@
           <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
           <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
           <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
+          <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
           <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
         </div>
@@ -309,7 +316,6 @@
           <div style="margin-top:10px" class="tiny muted">현재 세트 <b id="curCount" style="color:var(--ink)">0판</b></div>
           <div class="plate" id="plate" aria-label="현재 세트 결과표(게임 화면과 같은 순서)"></div>
           <div class="legend tiny muted"><span><i style="background:var(--P)"></i>플레이어 P</span><span><i style="background:var(--B)"></i>뱅커 B</span><span><i style="background:var(--T)"></i>무 T</span></div>
-          <div class="hide-mini" id="roadWrap"><div class="tiny muted" style="margin-top:8px"><b>본매(큰길)</b> — 같은 결과가 이어지면 아래로, 바뀌면 다음 줄로 넘어갑니다. 초록 사선은 무(타이)입니다.</div><div class="road" id="road"></div><div class="tiny muted" id="roadInfo" style="margin-top:2px"></div></div>
           <div class="tiny muted hide-mini" style="margin-top:6px">위에서 아래로 6칸, 다음 줄로 이어집니다(게임 화면과 같음). 깜박이는 점선 칸이 다음 판 자리입니다. 작은 ✓/✗ 표시는 그 판에 대한 예측이 맞았는지 보여 줍니다(연한 표시는 기본값 기준).</div>
           <div class="tiny muted" id="ageInfo"></div>
           <div class="tiny muted hide-mini" id="perfInfo"></div>
@@ -332,6 +338,11 @@
           <div class="scoreBox" id="score"></div>
           <div class="scoreBox" id="lastSet" hidden></div>
           <div id="verdict" class="tiny muted" style="margin-top:6px"></div>
+          <div class="hide-mini" id="roadWrap"><div class="tiny muted" style="margin-top:8px"><b>본매(큰길)</b> — 같은 결과가 이어지면 아래로, 바뀌면 다음 줄로 넘어갑니다. 초록 사선은 무(타이)입니다.</div><div class="road" id="road"></div><div class="tiny muted" id="roadInfo" style="margin-top:2px"></div>
+            <div id="derivedWrap"><div class="tiny muted" style="margin-top:8px"><b>파생길</b> — 본매에서 규칙대로 만들어지는 길입니다. 빨강은 앞 줄과 같은 모양이 이어짐(규칙적), 파랑은 불규칙입니다.</div>
+              <div class="drow"><span class="dl">큰눈이</span><div class="road sm" id="drv1"></div></div>
+              <div class="drow"><span class="dl">작은길</span><div class="road sm" id="drv2"></div></div>
+              <div class="drow"><span class="dl">바퀴벌레길</span><div class="road sm" id="drv3"></div></div></div></div>
 
           <details class="hide-mini" style="margin-top:12px;border:0;padding:0;background:none">
             <summary style="padding:4px 0;font-weight:500;color:var(--muted)">직전 몇 판 패턴으로 본 참고 표</summary>
@@ -518,7 +529,7 @@ function shapeCountsFor(sets){
   for(const q of sets) scanShapes(q,(keys,rel)=>{ for(let j=0;j<3;j++){ let a=map[j].get(keys[j]); if(!a){ a=[0,0,0]; map[j].set(keys[j],a); } a[rel]++; } });
   shapeCache={n:sets.length, tag, map}; return map;
 }
-function predictBayes(cur, sets, kappa=60){
+function predictBayes(cur, sets, kappa=60, useDerived=true){
   // 관점 A (6매): 직전 k판이 지금과 같았던 경우 다음에 나온 결과 — 이론값에서 시작해 단계별 보정
   const stepsA=[]; let pA={...THEORY};
   for(let k=1;k<=BAYES_K && k<=cur.length;k++){
@@ -546,13 +557,82 @@ function predictBayes(cur, sets, kappa=60){
       stepsB.push({kind:"본매", label:`${NAMES_KR[side]} ${names.slice(0,j+1).join(" · ")}`, n, p:{...pB}});
     }
   }
-  // 두 관점의 기하평균(합이 1이 되게 정규화): 한쪽에 신호가 없어도 다른 쪽 신호가 희석되지 않고, 우연한 흔들림은 줄어든다
+  // 관점 C (파생길 3개): 각각 이론값에서 한 번씩 보정(서로 포함 관계가 아니라 이어 붙이지 않음) → 기하평균
+  const stepsC=[]; let pC=null;
+  if(useDerived && road.side){
+    const side=road.side, other=side==="P"?"B":"P", x=cur.split("").filter(c=>c!=="T");
+    const {runs, cols}=derivedColorsOf(x), dk=derivedKeys(runs,cols), glob=derivedCountsFor(sets), mine=[new Map(),new Map(),new Map()];
+    scanDerived(cur,(ks,rel)=>{ for(let j=0;j<3;j++){ let a=mine[j].get(ks[j]); if(!a){ a=[0,0,0]; mine[j].set(ks[j],a); } a[rel]++; } });
+    const pcs=[];
+    for(let j=0;j<3;j++){
+      const g=glob[j].get(dk[j])||[0,0,0], m=mine[j].get(dk[j])||[0,0,0], c=[g[0]+m[0],g[1]+m[1],g[2]+m[2]], n=c[0]+c[1]+c[2];
+      const q0=[THEORY[side],THEORY[other],THEORY.T], q=[(c[0]+kappa*q0[0])/(n+kappa),(c[1]+kappa*q0[1])/(n+kappa),(c[2]+kappa*q0[2])/(n+kappa)];
+      const ab={P:side==="P"?q[0]:q[1], B:side==="B"?q[0]:q[1], T:q[2]};
+      pcs.push(ab); stepsC.push({kind:"파생길", label:derivedLabel(j,dk[j]), n, p:{...ab}});
+    }
+    const o={}; let z=0; for(const k of "PBT"){ o[k]=Math.cbrt(pcs[0][k]*pcs[1][k]*pcs[2][k]); z+=o[k]; } for(const k of "PBT") o[k]/=z; pC=o;
+  }
+  // 관점들의 기하평균(합이 1이 되게 정규화): 한쪽에 신호가 없어도 다른 쪽 신호가 희석되지 않고, 우연한 흔들림은 줄어든다
+  const views=[pA]; if(pB) views.push(pB); if(pC) views.push(pC);
   let probs=pA;
-  if(pB){ const o={}; let z=0; for(const k of "PBT"){ o[k]=Math.sqrt(pA[k]*pB[k]); z+=o[k]; } for(const k of "PBT") o[k]/=z; probs=o; }
+  if(views.length>1){ const o={}; let z=0; for(const k of "PBT"){ o[k]=Math.pow(views.reduce((a,v)=>a*v[k],1), 1/views.length); z+=o[k]; } for(const k of "PBT") o[k]/=z; probs=o; }
   const lastN=(arr)=>{ const r=[...arr].reverse().find(x=>x.n>0); return r?r.n:0; };
-  const nEff=kappa+Math.max(lastN(stepsA), lastN(stepsB));
-  return {probs, pA, pB, stepsA, stepsB, steps:[...stepsA,...stepsB], kappa, nEff, road};
+  const nEff=kappa+Math.max(lastN(stepsA), lastN(stepsB), lastN(stepsC));
+  return {probs, pA, pB, pC, stepsA, stepsB, stepsC, steps:[...stepsA,...stepsB,...stepsC], kappa, nEff, road, nViews:views.length};
 }
+
+/* --- 파생길(큰눈이 k=1, 작은길 k=2, 바퀴벌레길 k=3): 본매에서 규칙대로 만들어진다 ---
+ * 이어지는 칸: k줄 앞 줄 길이 Lk 가 r 이상이면 빨강, 정확히 r-1 이면 파랑, 더 짧으면 빨강
+ * 새 줄의 첫 칸: 직전 줄과 그 k줄 앞 줄의 길이가 같으면 빨강, 다르면 파랑  (빨강=규칙적, 파랑=불규칙) */
+function entryColor(runs, extend, k){
+  if(extend){
+    const c=runs.length, r=runs[runs.length-1]+1; if(c-k<1) return null;
+    const lk=runs[c-k-1]; if(lk>=r) return "r"; return lk===r-1?"b":"r";
+  }
+  if(runs.length<k+1) return null;
+  return runs[runs.length-1]===runs[runs.length-1-k]?"r":"b";
+}
+function derivedColorsOf(x){
+  const runs=[], cols=[[],[],[]];
+  for(let i=0;i<x.length;i++){
+    if(i===0){ runs.push(1); continue; }
+    const ext=x[i]===x[i-1];
+    for(let k=1;k<=3;k++){ const c=entryColor(runs,ext,k); if(c) cols[k-1].push(c); }
+    if(ext) runs[runs.length-1]++; else runs.push(1);
+  }
+  return {runs, cols};
+}
+function derivedKeys(runs, cols){ return [1,2,3].map(k=>`${entryColor(runs,true,k)||"-"}${entryColor(runs,false,k)||"-"}|${cols[k-1].slice(-2).join("")}`); }
+function scanDerived(seq, add){
+  const runs=[], cols=[[],[],[]]; let side=null;
+  for(let i=0;i<seq.length;i++){
+    const ch=seq[i];
+    if(ch!=="T"){
+      if(side===null) runs.push(1);
+      else{
+        const ext=ch===side;
+        for(let k=1;k<=3;k++){ const c=entryColor(runs,ext,k); if(c) cols[k-1].push(c); }
+        if(ext) runs[runs.length-1]++; else runs.push(1);
+      }
+      side=ch;
+    }
+    if(side===null || i+1>=seq.length) continue;
+    const nx=seq[i+1];
+    add(derivedKeys(runs,cols), nx==="T"?2:(nx===side?0:1));
+  }
+}
+let derivedCache={n:-1, tag:null, map:null};
+function derivedCountsFor(sets){
+  const tag=sets.length?sets[sets.length-1]:null;
+  if(derivedCache.map && derivedCache.n===sets.length && derivedCache.tag===tag) return derivedCache.map;
+  const map=[new Map(),new Map(),new Map()];
+  for(const q of sets) scanDerived(q,(keys,rel)=>{ for(let j=0;j<3;j++){ let a=map[j].get(keys[j]); if(!a){ a=[0,0,0]; map[j].set(keys[j],a); } a[rel]++; } });
+  derivedCache={n:sets.length, tag, map}; return map;
+}
+const DERIVED_NAMES=["큰눈이","작은길","바퀴벌레길"];
+const COLOR_KR={r:"빨강",b:"파랑","-":"없음"};
+function derivedLabel(j,key){ const [a,b]=[key[0],key[1]]; const last=key.split("|")[1]||""; return `${DERIVED_NAMES[j]}: 이어지면 ${COLOR_KR[a]} · 끊기면 ${COLOR_KR[b]}${last?` · 직전 ${[...last].map(c=>COLOR_KR[c]).join("→")}`:""}`; }
+
 const NAMES_KR={P:"플레이어",B:"뱅커",T:"무"};
 
 /* --- 본매(큰길): 같은 결과가 이어지면 아래로(6칸 넘으면 오른쪽 꼬리), 바뀌면 다음 줄. 무는 직전 칸에 표시 --- */
@@ -736,7 +816,7 @@ const tracker=new Tracker();
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","collector","siteName"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -980,7 +1060,7 @@ function finalizeSet(hands){
   if(n>0){
     const minLen=Number($("minLen").value)||55;
     const e={id:Date.now()+"-"+Math.floor(Math.random()*1e4), end:Date.now(), start:setStartTs||Date.now(), hands, hit:t.hit, miss:t.miss, tie:t.tie, by:{...t.by},
-      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, pastSets:tracker.sets.length, partial:(firstSeenLen>1)||hands<minLen};
+      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:tracker.sets.length, partial:(firstSeenLen>1)||hands<minLen};
     setLog.unshift(e); if(setLog.length>5000) setLog.length=5000; saveLog(); lastSetEntry=e;
     const r=rateInfo(e);
     toast(`세트 종료: ${hands}판 · 예측 ${e.hit+e.miss}판 중 ${e.hit}판 맞춤${r.rate!==null?` (${r.text})`:""}`);
@@ -1037,6 +1117,15 @@ function renderRoad(cur){
   for(const c of r.cells){ const d=document.createElement("div"); d.className="rc "+c.side+(c.ties?" t":""); d.style.gridColumn=c.col+1; d.style.gridRow=c.row+1; if(c.ties) d.title=`무 ${c.ties}회`; el.append(d); }
   $("roadInfo").textContent = r.side ? `현재 ${NAMES[r.side]} ${r.len}연속 · 최근 줄 길이 ${r.runs.slice(-6).join(" · ")}` : "";
 }
+function renderDerived(cur){
+  const x=cur.split("").filter(c=>c!=="T"), {cols}=derivedColorsOf(x), shapes=["ring","dot","slash"];
+  cols.forEach((cs,j)=>{
+    const el=$("drv"+(j+1)); if(!el) return; el.textContent="";
+    const lay=bigRoad(cs.map(c=>c==="r"?"P":"B").join(""));
+    el.style.gridTemplateColumns=`repeat(${Math.max(26, ...lay.cells.map(c=>c.col+2))}, var(--rc))`;
+    for(const c of lay.cells){ const d=document.createElement("div"); d.className="dc "+shapes[j]+" "+(c.side==="P"?"cr":"cb"); d.style.gridColumn=c.col+1; d.style.gridRow=c.row+1; d.title=c.side==="P"?"빨강(규칙적)":"파랑(불규칙)"; el.append(d); }
+  });
+}
 function renderPlate(cur){
   const plate=$("plate"), mini=$("panel").classList.contains("mini");
   const cols=Math.max(mini?10:11, Math.ceil((cur.length+1)/6));
@@ -1072,7 +1161,7 @@ function render(){
   $("heroNo").textContent = cur.length ? `다음 판 확률 (${cur.length+1}판째)` : "다음 판 확률";
   const setLead=(who)=>{ for(const k of ["P","B","T"]){ $("big"+k).classList.toggle("lead", k===who); $("big"+k).classList.toggle("dim", !who); $("bd"+k).hidden = k!==who; } };
   const note=(kind,text)=>{ const n=$("heroNote"); n.className="heroNote "+kind; n.textContent=text; };
-  renderRoad(cur);
+  renderRoad(cur); renderDerived(cur);
   $("whyBody").textContent="";
   if(pr.observing){
     $("modeInfo").textContent="";
@@ -1091,10 +1180,11 @@ function render(){
       }
     }else{               // 자동 / 이 세트만: 단계별 베이즈 보정
       const usePast = mode==="auto";
-      bz=predictBayes(cur, usePast?sets:[], kappa);
+      bz=predictBayes(cur, usePast?sets:[], kappa, $("useDerived").value!=="off");
       basisKey = (usePast && sets.length>=30) ? "bayes" : "solo";
       probs=bz.probs; v={ok:true,txt:""}; n=bz.nEff;
-      basis = usePast && sets.length ? `과거 ${sets.length}세트 + 이 세트 ${cur.length}판을 6매·본매 기준으로 종합` : `이 세트 ${cur.length}판만으로 6매·본매 기준 계산`;
+      const vtxt = bz.nViews>=3 ? "6매·본매·파생길" : "6매·본매";
+      basis = usePast && sets.length ? `과거 ${sets.length}세트 + 이 세트 ${cur.length}판을 ${vtxt} 기준으로 종합` : `이 세트 ${cur.length}판만으로 ${vtxt} 기준 계산`;
     }
     $("modeInfo").textContent=basis;
     $("pcP").textContent=pct(probs.P); $("pcB").textContent=pct(probs.B); $("pcT").textContent=pct(probs.T);
@@ -1113,10 +1203,10 @@ function render(){
         const road=bz.road, rd = road.side ? ` 본매: ${NAMES[road.side]} ${road.len}연속.` : "";
         note("info", `${NAMES[lead]}(${lead})가 가장 높게 계산됐어요 (P·B 차이 ${diff.toFixed(1)}%p, 오차범위 약 ±${err.toFixed(1)}%p). 이론값에서 시작해 데이터가 말하는 만큼만 보정한 값이라, 차이가 작으면 우연 수준입니다.${rd}`);
         // 계산 근거 표
-        let h=`<div class="muted" style="margin:4px 0">두 관점(6매, 본매)을 각각 이론 확률(P ${pct(THEORY.P)} · B ${pct(THEORY.B)} · T ${pct(THEORY.T)})에서 시작해 계산한 뒤 <b>기하평균</b>(√(6매 확률×본매 확률), 합이 1이 되게 정규화)으로 합칩니다. 각 줄의 계산: <b>새 확률 = (조건에서 나온 횟수 + κ×이전 확률) ÷ (표본 수 + κ)</b>, κ=${bz.kappa}. 표본이 적으면 거의 움직이지 않습니다.</div>`+
+        let h=`<div class="muted" style="margin:4px 0">${bz.nViews>=3?"세 관점(6매, 본매, 파생길)":"두 관점(6매, 본매)"}을 각각 이론 확률(P ${pct(THEORY.P)} · B ${pct(THEORY.B)} · T ${pct(THEORY.T)})에서 시작해 계산한 뒤 <b>기하평균</b>(합이 1이 되게 정규화)으로 합칩니다. 각 줄의 계산: <b>새 확률 = (조건에서 나온 횟수 + κ×이전 확률) ÷ (표본 수 + κ)</b>, κ=${bz.kappa}. 표본이 적으면 거의 움직이지 않습니다.</div>`+
           `<table><thead><tr><th>단계</th><th>조건</th><th>표본</th><th>P</th><th>B</th><th>T</th></tr></thead><tbody>`;
         for(const st of bz.steps){ h+=`<tr${st.n? "":' class="muted"'}><td>${st.kind}</td><td>${st.label}</td><td>${st.n}</td><td>${pct(st.p.P)}</td><td>${pct(st.p.B)}</td><td>${pct(st.p.T)}</td></tr>`; }
-        h+=`<tr style="font-weight:700"><td>종합</td><td>${bz.pB?"6매 × 본매 기하평균":"6매만 (본매 아직 없음)"}</td><td>≈${bz.nEff-bz.kappa}</td><td>${pct(bz.probs.P)}</td><td>${pct(bz.probs.B)}</td><td>${pct(bz.probs.T)}</td></tr>`;
+        h+=`<tr style="font-weight:700"><td>종합</td><td>${bz.nViews>=3?"6매 × 본매 × 파생길 기하평균":bz.pB?"6매 × 본매 기하평균":"6매만 (본매 아직 없음)"}</td><td>≈${bz.nEff-bz.kappa}</td><td>${pct(bz.probs.P)}</td><td>${pct(bz.probs.B)}</td><td>${pct(bz.probs.T)}</td></tr>`;
         $("whyBody").innerHTML=h+`</tbody></table><div class="muted" style="margin-top:4px">본매 줄의 표본은 "그 모양 뒤에 이어짐/끊김/무"를 센 횟수입니다. 과거 ${sets.length}세트 ${mode==="auto"?"와 이 세트의 앞부분":"없이 이 세트의 앞부분"}만 자료로 씁니다.</div>`;
       }else{
         const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z);
@@ -1219,7 +1309,7 @@ $("fileCsv").addEventListener("change", async e=>{
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 $("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn();
@@ -1348,7 +1438,7 @@ function renderLog(){
     const r=rateInfo(e), no=setLog.length-i, dom=dominantBasis(e.by);
     h+=`<tr><td>${no}</td><td>${fmtTime(e.end)}</td><td>${e.hands}</td><td>${e.hit+e.miss+e.tie}</td><td>${e.hit}</td><td>${e.miss}</td><td>${e.tie}</td>`+
        `<td><b>${r.text}</b><span class="rateBar"><i style="width:${r.rate===null?0:(r.rate*100).toFixed(0)}%"></i></span></td>`+
-       `<td class="note">${r.tag}${e.partial?" · 부분 기록":""}<br><span class="muted">${BASIS_LABEL[dom]||"-"} · 과거 ${e.pastSets}세트</span></td>`+
+       `<td class="note">${r.tag}${e.partial?" · 부분 기록":""}<br><span class="muted">${BASIS_LABEL[dom]||"-"} · 과거 ${e.pastSets}세트${e.derived===false?" · 파생길 제외":e.derived?" · 파생길 포함":""}</span></td>`+
        `<td><button class="small" data-del="${e.id}">삭제</button></td></tr>`;
   });
   tb.innerHTML=h+"</tbody>";
@@ -1370,9 +1460,9 @@ $("btnLogDelAll").onclick=()=>{
   setLog=[]; lastSetEntry=null; saveLog(); b.dataset.arm=""; b.textContent="전체 삭제"; renderLastSet(); renderLog(); toast("세트별 기록을 모두 삭제했어요.");
 };
 function logCsv(){
-  const head="번호,시작시각,종료시각,판수,예측판수,맞춤,틀림,무,적중률,주된 방식,예측방식설정,보정강도κ,과거세트수,부분기록";
+  const head="번호,시작시각,종료시각,판수,예측판수,맞춤,틀림,무,적중률,주된 방식,예측방식설정,보정강도κ,파생길,과거세트수,부분기록";
   const lines=setLog.map((e,i)=>{ const r=rateInfo(e);
-    return [setLog.length-i, fmtTime(e.start), fmtTime(e.end), e.hands, e.hit+e.miss+e.tie, e.hit, e.miss, e.tie, r.rate!==null?(r.rate*100).toFixed(1)+"%":"", BASIS_LABEL[dominantBasis(e.by)]||"", e.mode, e.kappa, e.pastSets, e.partial?"예":"아니오"].join(","); });
+    return [setLog.length-i, fmtTime(e.start), fmtTime(e.end), e.hands, e.hit+e.miss+e.tie, e.hit, e.miss, e.tie, r.rate!==null?(r.rate*100).toFixed(1)+"%":"", BASIS_LABEL[dominantBasis(e.by)]||"", e.mode, e.kappa, e.derived===false?"제외":e.derived?"포함":"", e.pastSets, e.partial?"예":"아니오"].join(","); });
   return "\ufeff"+[head,...lines].join("\n")+"\n";
 }
 $("btnLogCsv").onclick=()=>{
@@ -1422,7 +1512,7 @@ render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, logCsv, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
