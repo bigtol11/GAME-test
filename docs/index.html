@@ -552,6 +552,14 @@ function shapeCountsFor(sets){
   for(const q of sets) scanShapes(q,(keys,rel)=>{ for(let j=0;j<3;j++){ let a=map[j].get(keys[j]); if(!a){ a=[0,0,0]; map[j].set(keys[j],a); } a[rel]++; } });
   shapeCache={n:sets.length, tag, map}; return map;
 }
+// 같은 입력이면 다시 계산하지 않는다(화면은 1초마다 다시 그리지만 판이 바뀌지 않으면 결과가 같음). 세트가 많을 때 CPU 절약.
+const _memo=new Map();
+function memoCall(name, sets, extra, fn){
+  const sig=sets.length+"|"+(sets.length?sets[0].length+sets[0].slice(0,8)+sets[sets.length-1].slice(-8):"");
+  const key=name+"|"+extra, hit=_memo.get(key);
+  if(hit && hit.sig===sig) return hit.res;
+  const res=fn(); if(_memo.size>80) _memo.clear(); _memo.set(key,{sig,res}); return res;
+}
 function predictBayes(cur, sets, kappa=60, useDerived=true){
   // 관점 A (6매): 직전 k판이 지금과 같았던 경우 다음에 나온 결과 — 이론값에서 시작해 단계별 보정
   const stepsA=[]; let pA={...THEORY};
@@ -1572,12 +1580,12 @@ function render(){
     if(mode==="past"){   // 이전 방식: 앞부분이 같은 과거 세트 → 직전 8~3판이 같았던 경우
       if(pr.verdict.ok){ basisKey="match"; probs=pr.probs; counts=pr.counts; n=pr.matched; }
       else for(let k=8;k>=3;k--){
-        const r=predictSliding(cur, sets, k, minN);
+        const r=memoCall("slide", sets, `${cur}|${k}|${minN}`, ()=>predictSliding(cur, sets, k, minN));
         if(r && r.verdict.ok){ basisKey="pattern"; basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; break; }
       }
     }else{               // 자동 / 이 세트만: 단계별 베이즈 보정
       const usePast = mode==="auto";
-      bz=predictBayes(cur, usePast?sets:[], kappa, $("useDerived").value!=="off");
+      { const ps=usePast?sets:[], dv=$("useDerived").value!=="off"; bz=memoCall("bayes", ps, `${cur}|${kappa}|${dv}`, ()=>predictBayes(cur, ps, kappa, dv)); }
       basisKey = (usePast && sets.length>=30) ? "bayes" : "solo";
       probs=bz.probs; v={ok:true,txt:""}; n=bz.nEff;
       const vtxt = bz.nViews>=3 ? "6매·본매·파생길" : "6매·본매";
@@ -1663,7 +1671,7 @@ function render(){
   if(cur.length!==lastHeroLen){ lastHeroLen=cur.length; if(cur.length){ heroEl.classList.remove("flash"); void heroEl.offsetWidth; heroEl.classList.add("flash"); } }
   const tb=$("slide").querySelector("tbody"); tb.textContent="";
   for(const k of [3,4,5,6]){
-    const r=predictSliding(cur, sets, k, minN); if(!r) continue;
+    const r=memoCall("slide", sets, `${cur}|${k}|${minN}`, ()=>predictSliding(cur, sets, k, minN)); if(!r) continue;
     const tr=document.createElement("tr");
     tr.innerHTML=`<td>${k}판 (${r.pat})</td><td>${r.n}</td><td>${pct(r.probs.B)}</td><td>${pct(r.probs.P)}</td><td>${pct(r.probs.T)}</td>`;
     if(!r.verdict.ok) tr.className="muted"; tb.append(tr);
