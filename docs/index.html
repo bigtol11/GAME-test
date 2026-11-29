@@ -304,6 +304,7 @@
           </div>
           <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
           <div class="field"><div>캡처 저장 위치<small>📷 캡처 버튼으로 저장하는 이미지(인식 박스 안만)를 넣을 폴더입니다. 한 번 고르면 기억합니다. 크롬·엣지에서만 폴더 선택이 되고, 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small></div><div><button class="small" id="btnCapDir2" type="button">폴더 선택</button> <span id="capDirName2" class="tiny muted"></span></div></div>
+          <div class="field"><div>공용 데이터 사용<small>사이트에 올려 둔 모두의 데이터(공용)를 내 데이터와 합쳐서(중복 제외) 예측과 통계에 씁니다. 내 PC에 저장된 데이터는 바뀌지 않습니다.</small></div><select id="useShared"><option value="on">켬 (내 데이터 + 공용)</option><option value="off">끔 (내 데이터만)</option></select></div>
           <div class="field"><div>자동 캡처<small><b>켬</b>: 세트가 최소 판 수(기본 55판)에 처음 도달하는 순간(이미 넘은 테이블에 들어온 경우는 들어온 즉시) 인식 박스를 자동으로 한 장 캡처해 저장합니다. 세트마다 한 번만 찍습니다. <b>끔</b>: 📷 캡처 버튼을 눌렀을 때만 저장합니다.</small></div><select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on">켬 (55판 이상 자동)</option></select></div>
           <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
@@ -421,7 +422,7 @@
     <div class="card">
       <h2>모은 데이터 현황</h2>
       <div class="stats">
-        <div class="stat"><div class="k">세트 수</div><div class="v" id="dSets">0</div></div>
+        <div class="stat"><div class="k">세트 수</div><div class="v" id="dSets">0</div><div class="tiny muted" id="dSetsSub"></div></div>
         <div class="stat"><div class="k">총 판 수</div><div class="v" id="dHands">0</div></div>
         <div class="stat"><div class="k">세트당 판 수</div><div class="v" id="dLen">-</div></div>
       </div>
@@ -1022,7 +1023,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -1040,8 +1041,38 @@ function loadCfg(){
 function saveCfg(){
   try{ const c={region, soundOn, ver:3}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
+/* --- 공용 데이터: 사이트(docs/data/shared_sets.csv)에 올려 둔 모두의 합친 세트. 내 데이터와 합쳐서(중복 제외) 예측·통계에 쓴다 --- */
+let sharedSets=[], sharedInfo={state:"loading", n:0, note:""}, mergedCache=null, mergedLen=-1;
+function parseSharedCsv(text){
+  const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(l=>l.trim()); if(!lines.length) return [];
+  const head=lines[0].split(",").map(x=>x.trim().toLowerCase()); let ci=head.indexOf("sequence"); const hasHead=ci>=0; if(!hasHead) ci=0;
+  const out=[]; for(const l of lines.slice(hasHead?1:0)){ const q=(l.split(",")[ci]||"").trim().toUpperCase(); if(q && /^[BPT]+$/.test(q)) out.push(q); }
+  return out;
+}
+async function loadShared(){
+  sharedInfo={state:"loading", n:0, note:""};
+  try{
+    if(location.protocol==="file:") throw new Error("파일로 직접 연 화면에서는 공용 데이터를 불러올 수 없어요(웹 주소로 열어야 합니다)");
+    const r=await fetch("data/shared_sets.csv",{cache:"no-cache"}); if(!r.ok) throw new Error("HTTP "+r.status);
+    sharedSets=parseSharedCsv(await r.text()); sharedInfo={state:"ok", n:sharedSets.length, note:r.headers.get("last-modified")||""};
+  }catch(e){ sharedSets=[]; sharedInfo={state:"none", n:0, note:String(e&&e.message||e)}; }
+  mergedCache=null; try{ render(); }catch(e){}
+}
+// 같은 세트의 앞부분(40판 이상 동일)은 긴 쪽만 남기고 완전히 같은 세트는 하나로
+function mergeUnique(lists){
+  const seen=new Set(), all=[]; for(const l of lists) for(const q of l) if(!seen.has(q)){ seen.add(q); all.push(q); }
+  const sorted=[...all].sort(), drop=new Set();
+  for(let i=0;i<sorted.length-1;i++){ const a=sorted[i]; if(a.length>=40 && sorted[i+1].startsWith(a)) drop.add(a); }
+  return all.filter(q=>!drop.has(q));
+}
+function allSets(){
+  if(mergedCache && mergedLen===tracker.sets.length) return mergedCache;
+  mergedLen=tracker.sets.length;
+  const useS = $("useShared") && $("useShared").value!=="off";
+  return mergedCache = useS && sharedSets.length ? mergeUnique([tracker.sets, sharedSets]) : tracker.sets;
+}
 const incKey="bac_incomplete_v1";
-function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
+function saveSets(){ mergedCache=null; try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
 function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }catch(e){ return 0; } }
 function markBackup(n){ try{ localStorage.setItem(backupKey, String(n)); }catch(e){} }
 
@@ -1329,7 +1360,7 @@ function finalizeSet(hands, aborted=false){
   if(n>0){
     const minLen=Number($("minLen").value)||55;
     const e={id:Date.now()+"-"+Math.floor(Math.random()*1e4), end:Date.now(), start:setStartTs||Date.now(), hands, hit:t.hit, miss:t.miss, tie:t.tie, by:{...t.by},
-      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:tracker.sets.length, partial:aborted||(firstSeenLen>1)||hands<minLen, aborted};
+      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:allSets().length, partial:aborted||(firstSeenLen>1)||hands<minLen, aborted};
     setLog.unshift(e); if(setLog.length>5000) setLog.length=5000; saveLog(); lastSetEntry=e;
     const r=rateInfo(e);
     toast(`세트 종료: ${hands}판 · 예측 ${e.hit+e.miss}판 중 ${e.hit}판 맞춤${r.rate!==null?` (${r.text})`:""}`);
@@ -1501,7 +1532,7 @@ function renderStandby(){
 function render(){
   updateGuide(); try{ updateCapBtn(); }catch(e){}
   if(hasSource && !paused && !tableOk && !stalled){ renderStandby(); return; }   // 결과표가 아닌 화면: 아무것도 표시하지 않고 대기
-  const cur=tracker.cur, sets=tracker.sets;
+  const cur=tracker.cur, sets=allSets();
   renderPlate(cur);
   $("curCount").textContent=cur.length+"판";
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
@@ -1842,7 +1873,8 @@ $("fileCsv").addEventListener("change", async e=>{
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+$("useShared").addEventListener("change",()=>{ mergedCache=null; });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -2017,9 +2049,11 @@ $("btnLogCsv").onclick=()=>{
 
 /* --- 내 데이터 탭 --- */
 function renderData(){
-  const sets=tracker.sets, counts={B:0,P:0,T:0}; let hands=0, mn=1e9, mx=0;
+  const sets=allSets(), counts={B:0,P:0,T:0}; let hands=0, mn=1e9, mx=0;
   for(const q of sets){ hands+=q.length; mn=Math.min(mn,q.length); mx=Math.max(mx,q.length); for(const c of q) counts[c]++; }
-  $("dSets").textContent=sets.length; $("dHands").textContent=hands.toLocaleString();
+  $("dSets").textContent=sets.length;
+  { const useS=$("useShared").value!=="off"; $("dSetsSub").textContent = useS ? `내 ${tracker.sets.length} + 공용 ${sharedInfo.n}${sharedInfo.state==="none"?" (공용 불러오지 못함)":""} · 중복 제외 합계` : `내 데이터만 (공용 끔, 공용 ${sharedInfo.n}세트)`; }
+  $("dHands").textContent=hands.toLocaleString();
   $("dLen").textContent=sets.length?`${mn}~${mx}`:"-";
   renderScoreTable();
   const mn2=Number($("minLen").value)||55, nInc=tracker.incomplete.size;
@@ -2060,11 +2094,11 @@ $("btnDelAll").onclick=()=>{
   tracker.sets.length=0; tracker.known.clear(); tracker.incomplete.clear(); saveSets(); markBackup(0); b.dataset.arm=""; b.textContent="전체 삭제"; renderData(); render(); toast("모든 데이터를 지웠어요.");
 };
 const _render=render;
-render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(); }catch(e){ reportError(e); } const n=tracker.sets.length; const el=$("asideData"); if(el) el.textContent=`${n}세트 · ${tracker.sets.reduce((a,q)=>a+q.length,0)}판 저장됨`; if(!$("tabData").hidden){ try{ renderData(); }catch(e){ reportError(e); } } };
+render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(); }catch(e){ reportError(e); } const n=tracker.sets.length; const el=$("asideData"); if(el){ const sh=($("useShared").value!=="off"&&sharedInfo.n)?` · 공용 ${sharedInfo.n}세트 합쳐 사용`:""; el.textContent=`${n}세트 · ${tracker.sets.reduce((a,q)=>a+q.length,0)}판 저장됨${sh}`; } if(!$("tabData").hidden){ try{ renderData(); }catch(e){ reportError(e); } } };
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
@@ -2075,7 +2109,7 @@ setInterval(()=>{   // 새 화면이 오래 안 오면 알린다(게임 창이 �
   const st = hasSource && !imgSrc && !paused && (performance.now()-lastFrameTs>6000);
   if(st!==stalled){ stalled=st; try{ render(); }catch(e){ reportError(e); } }
 }, 2000);
-loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); renderBox(); render(); renderLastSet();
+loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); loadShared(); renderBox(); render(); renderLastSet();
 </script>
 </body>
 </html>
