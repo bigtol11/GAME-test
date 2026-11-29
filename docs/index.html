@@ -778,13 +778,13 @@ function recognize(imgData, opts={}){
       const ya=Math.max(0,Math.floor(cy-0.5*py)), yb=Math.min(h,Math.floor(cy+0.5*py));
       if(xb<=xa||yb<=ya) continue;
       const cnt=[0,0,0], sec=[new Int32Array(8),new Int32Array(8),new Int32Array(8)];
-      let sr=0,sg=0,sb=0,sl=0,sl2=0,sn=0, ccx=0,ccy=0,ccn=0;
+      let sr=0,sg=0,sb=0,sl=0,sl2=0,sn=0, ccx=0,ccy=0,ccn=0, fr=0,fg=0,fb=0,fn=0;
       for(let y=ya;y<yb;y++){
         const o=y*w;
         for(let x=xa;x<xb;x++){
           const q=o+x;
           const hi = mB[q]?0 : mP[q]?1 : mT[q]?2 : -1;
-          if(hi>=0){ cnt[hi]++; sec[hi][octant(x-cx,y-cy)]++; ccx+=x; ccy+=y; ccn++; }
+          if(hi>=0){ cnt[hi]++; sec[hi][octant(x-cx,y-cy)]++; ccx+=x; ccy+=y; ccn++; if(((x+y)&1)===0){ const j=q*4; fr+=data[j]; fg+=data[j+1]; fb+=data[j+2]; fn++; } }
           else if(((x+y)&1)===0){ const j=q*4, R=data[j], G=data[j+1], Bc=data[j+2], L=0.3*R+0.59*G+0.11*Bc; sr+=R; sg+=G; sb+=Bc; sl+=L; sl2+=L*L; sn++; }
         }
       }
@@ -792,7 +792,7 @@ function recognize(imgData, opts={}){
       const minSec=Math.max(3,0.012*single); let k=0; for(let i=0;i<8;i++) if(sec[hi][i]>=minSec) k++;
       const clipped = xa<=0 || ya<=0 || xb>=w || yb>=h;
       const mean=sn?[sr/sn,sg/sn,sb/sn]:[0,0,0], sd=sn?Math.sqrt(Math.max(0,sl2/sn-(sl/sn)*(sl/sn))):0;
-      wins.push({c:c-cMin, r:r-rMin, cx, cy, hi, cnt:c0, k, clipped, mean, sd, ox:ccn?ccx/ccn:cx, oy:ccn?ccy/ccn:cy});
+      wins.push({c:c-cMin, r:r-rMin, cx, cy, hi, cnt:c0, k, clipped, mean, sd, fill:fn?[fr/fn,fg/fn,fb/fn]:[0,0,0], ox:ccn?ccx/ccn:cx, oy:ccn?ccy/ccn:cy});
     }
   }
   const cand=wins.filter(wd=>wd.cnt>=minCnt && wd.k>=(wd.clipped?3:6));
@@ -808,6 +808,22 @@ function recognize(imgData, opts={}){
     let col=accepted[0].c, row=0;
     while(occ.has(col+","+row)){ kept.push(occ.get(col+","+row)); if(++row===ROWS){ row=0; col++; } }
     for(const wd of accepted) if(!kept.includes(wd)) res.rejected.push({cx:wd.cx, cy:wd.cy, why:"빈 칸 뒤"});
+  }
+  // 흐린(반투명) 깜박임 칸 제외: "다음 판 맞추기" 안내는 P/B 가 번갈아 흐리게 깜박인다.
+  // 진짜 결과 칸은 모두 같은 진한 색이므로, 같은 기호의 다른 칸 색과 많이 다른 맨 끝 칸은 결과가 아니라 안내로 본다.
+  res.pendingGhost=false;
+  const fdist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  while(kept.length>=3){
+    const last=kept[kept.length-1], rest=kept.slice(0,-1);
+    const same=rest.filter(wd=>wd.hi===last.hi);
+    let faint=false;
+    if(same.length>=2){ const ref=[0,1,2].map(i=>median(same.map(wd=>wd.fill[i]))); faint = fdist(last.fill,ref)>38; }
+    else if(rest.length>=3){   // 같은 기호 기준이 없으면 채도(진한 정도)로 비교
+      const sat=f=>{ const mx=Math.max(...f), mn=Math.min(...f); return mx? (mx-mn)/mx : 0; };
+      faint = sat(last.fill) < 0.7*median(rest.map(wd=>sat(wd.fill)));
+    }
+    if(!faint) break;
+    kept.pop(); res.rejected.push({cx:last.cx, cy:last.cy, why:"흐림"}); res.pendingGhost=true;
   }
   const keptSet=new Set(kept);
   // 빈 칸의 배경이 표 배경처럼 균일하고 서로 비슷한가(다른 영상·검은 화면이면 어긋남)
@@ -874,12 +890,13 @@ class Tracker{
   feed(seq, opts={}){
     const events=[], now=opts.now||0, minHand=opts.minHandMs||0;
     if(seq===this.cur){ this.cand=null; this.candN=0; return events; }
-    if(seq===this.cand) this.candN++; else { this.cand=seq; this.candN=1; }
+    if(seq===this.cand) this.candN++; else { this.cand=seq; this.candN=1; this.candSince=now; }
     const kd=this._kind(seq);
     if(this.candN<kd.need) return events;
     this.cand=null; this.candN=0;
     if(kd.k==="empty"){ this._finish(events); this.cur=""; this.lastGrowAt=0; events.push({type:"reset"}); return events; }
     if(kd.k==="grow"){
+      if(opts.holdMs>0 && this.cur!=="" && now-(this.candSince||0)<opts.holdMs){ this.cand=seq; this.candN=kd.need; return events; }   // 새 칸은 같은 값으로 일정 시간 유지돼야 결과로 인정(깜박이는 안내 칸 무시)
       if(this.cur!=="" && minHand>0 && now-(this.lastGrowAt||0)<minHand){ events.push({type:"ignored", reason:"too-fast"}); return events; }
       this.cur=seq; this.lastGrowAt=now; events.push({type:"grow"}); return events;
     }
@@ -1108,7 +1125,7 @@ function processInner(){
 function applyReading(rec, live=false){
   tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
-  const evs=tracker.feed(rec.seq, live?{now:Date.now(), minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
+  const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
   for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
