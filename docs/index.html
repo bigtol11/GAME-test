@@ -433,6 +433,12 @@
       <div class="cmp" id="dBars"></div>
       <div id="dVerdict" class="banner info" style="margin-top:14px"></div>
     </div>
+    <div class="card" id="reportCard">
+      <h2>연구 리포트 — 정말로 패턴이 있는가?</h2>
+      <div class="tiny muted" style="margin-bottom:8px">모은 모든 세트(내 데이터 + 공용)로 ① 이론 확률과 구분되는지 ② 결과가 앞 결과의 영향을 받는지 ③ 사이트가 같은 세트를 재사용한 흔적이 있는지를 통계 검정으로 확인합니다. 데이터가 많을 때는 몇 초 걸릴 수 있어 버튼을 눌렀을 때만 계산합니다.</div>
+      <div class="bar"><button class="primary" id="btnReport">리포트 만들기</button> <button class="small" id="btnReportSave" disabled>리포트 저장 (텍스트)</button></div>
+      <div id="reportOut" style="margin-top:12px"></div>
+    </div>
     <div class="card">
       <h2>저장 기준과 제외된 세트</h2>
       <div class="muted tiny" id="critTxt" style="margin-bottom:8px"></div>
@@ -1728,6 +1734,8 @@ $("fileImg").addEventListener("change", e=>{
 });
 $("btnPause").addEventListener("click", togglePause);
 $("btnCap").addEventListener("click", captureBox);
+$("btnReport").addEventListener("click", renderReport);
+$("btnReportSave").addEventListener("click", ()=>{ if(!lastReportText) return; const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lastReportText],{type:"text/plain;charset=utf-8"})); a.download=`연구리포트_${new Date().toISOString().slice(0,10)}.txt`; a.click(); });
 $("rpYes").addEventListener("click", ()=>replayChoose(true));
 $("rpNo").addEventListener("click", ()=>replayChoose(false));
 $("btnCapDir").addEventListener("click", pickCapDir);
@@ -2113,6 +2121,101 @@ $("btnLogCsv").onclick=()=>{
   a.download=`세트별_예측기록_${new Date().toISOString().slice(0,10)}.csv`; a.click(); toast(`${setLog.length}건을 CSV로 저장했어요.`);
 };
 
+/* --- 연구 리포트: 이론 확률과 구분되는가 / 앞 결과의 영향 / 세트 재사용 흔적 --- */
+function poissonTail(k, mu){          // P(X >= k), X~Poisson(mu)
+  if(k<=0) return 1; let term=Math.exp(-mu), cum=term;
+  for(let i=1;i<k;i++){ term*=mu/i; cum+=term; }
+  return Math.max(0, Math.min(1, 1-cum));
+}
+function buildReport(){
+  const sets=allSets(), Q=THEORY.B**2+THEORY.P**2+THEORY.T**2;   // 두 칸이 우연히 같을 확률 ≈ 0.4185
+  const out={n:sets.length, tests:[], notes:[], examples:[]};
+  const cnt={B:0,P:0,T:0}; let hands=0, nInc=0;
+  for(const q of sets){ hands+=q.length; for(const c of q) cnt[c]++; }
+  nInc=tracker.incomplete.size; out.hands=hands; out.cnt=cnt;
+  if(sets.length<2||hands<100){ out.tooFew=true; return out; }
+  // ① 이론 비율
+  out.tests.push({id:"ratio", name:"① 이론 확률과 구분되는가 (P·B·T 비율)", p:chi2pValue(cnt,hands),
+    detail:`P ${(cnt.P/hands*100).toFixed(2)}% · B ${(cnt.B/hands*100).toFixed(2)}% · T ${(cnt.T/hands*100).toFixed(2)}% (이론 P ${(THEORY.P*100).toFixed(2)}% · B ${(THEORY.B*100).toFixed(2)}% · T ${(THEORY.T*100).toFixed(2)}%)`});
+  // ② 앞 결과의 영향: P/B 만 남긴 뒤, '앞과 같은 쪽이 이어지는' 빈도가 독립일 때와 다른가
+  let a=0,b=0,c=0,d=0, sR=0, sE=0, sV=0;
+  for(const q of sets){
+    const x=q.replace(/T/g,""); let n1=0,n2=0,R=x.length?1:0;
+    for(let i=0;i<x.length;i++){ if(x[i]==="P") n1++; else n2++; if(i){ if(x[i]!==x[i-1]) R++; const t=x[i-1]+x[i]; if(t==="PP")a++; else if(t==="PB")b++; else if(t==="BP")c++; else d++; } }
+    const n=n1+n2; if(n>2 && n1>0 && n2>0){ sR+=R; sE+=2*n1*n2/n+1; sV+=2*n1*n2*(2*n1*n2-n)/(n*n*(n-1)); }
+  }
+  const nt=a+b+c+d, chi=(a+b)&&(c+d)&&(a+c)&&(b+d)? nt*(a*d-b*c)**2/((a+b)*(c+d)*(a+c)*(b+d)) : 0;
+  out.tests.push({id:"indep", name:"② 앞 결과가 다음 결과에 영향을 주는가 (P/B 전이)", p:pTwo(Math.sqrt(chi)),
+    detail:`PP ${a} · PB ${b} · BP ${c} · BB ${d} (앞이 P일 때 다음이 P인 비율 ${(a/Math.max(1,a+b)*100).toFixed(1)}%, 앞이 B일 때 다음이 B인 비율 ${(d/Math.max(1,c+d)*100).toFixed(1)}%)`});
+  const zr=sV>0?(sR-sE)/Math.sqrt(sV):0;
+  out.tests.push({id:"runs", name:"③ 같은 쪽이 이어지는 길이가 무작위와 다른가 (런 검정)", p:pTwo(zr),
+    detail:`세트별 연속 구간 수 합계 ${sR} (무작위 기대 ${sE.toFixed(1)}, z=${zr.toFixed(2)}; ${zr<0?"같은 쪽이 더 길게 이어지는 경향":"더 자주 바뀌는 경향"})`});
+  // ④ 세트 재사용: 처음부터 같은 구간(앞부분 일치)
+  const Lm=Math.max(10,Number($("replayMin").value)||20), big=sets.filter(q=>q.length>=Lm), sorted=[...big].sort(); let links=0, best=[];
+  for(let i=0;i<sorted.length-1;i++){ let k=0; const A=sorted[i],B=sorted[i+1]; while(k<A.length&&k<B.length&&A[k]===B[k]) k++; if(k>=Lm){ links++; best.push([k,A.length,B.length,A.slice(k,k+1),B.slice(k,k+1)]); } }
+  const pairsN=big.length*(big.length-1)/2, mu1=pairsN*Math.pow(Q,Lm);
+  best.sort((x,y)=>y[0]-x[0]);
+  out.tests.push({id:"prefix", name:`④ 같은 세트를 처음부터 재사용한 흔적 (처음 ${Lm}판 이상 일치하는 세트 쌍)`, p:poissonTail(links,mu1),
+    detail:`관찰 ${links}쌍 / 우연히 기대되는 쌍 ${mu1<0.001?mu1.toExponential(1):mu1.toFixed(3)}쌍`});
+  for(const e of best.slice(0,5)) out.examples.push(`처음 ${e[0]}판 일치 (세트 길이 ${e[1]}판·${e[2]}판, 그다음 판: ${e[3]||"끝"} / ${e[4]||"끝"})`);
+  // ⑤ 중간 구간 재사용(어느 위치든 K판 이상 같은 구간)
+  const K=30;
+  if(sets.length<=60000){
+    const map=new Map(), pairs=new Set(); let M=0, M2=0, shown=0;
+    sets.forEach((q,idx)=>{ const m=Math.max(0,q.length-K+1); M+=m; M2+=m*m;
+      for(let i=0;i<m;i++){ const key=q.substr(i,K), v=map.get(key); if(v===undefined) map.set(key,idx); else if(v!==idx){ const pk=v<idx?v+"_"+idx:idx+"_"+v; if(!pairs.has(pk)){ pairs.add(pk); if(shown<3){ shown++; out.examples.push(`중간 구간 ${K}판 이상 일치: 세트 ${v+1}번 ${"위치 "+(sets[v].indexOf(key)+1)} ↔ 세트 ${idx+1}번 위치 ${i+1}`); } } } } });
+    const mu2=(M*M-M2)/2*Math.pow(Q,K);
+    out.tests.push({id:"kmer", name:`⑤ 세트 중간 구간 재사용 흔적 (어느 위치든 ${K}판 이상 같은 구간이 있는 세트 쌍)`, p:poissonTail(pairs.size,mu2),
+      detail:`관찰 ${pairs.size}쌍 / 우연히 기대되는 쌍 ${mu2<0.001?mu2.toExponential(1):mu2.toFixed(3)}쌍`});
+  } else out.notes.push("세트가 6만 개를 넘어 ⑤ 중간 구간 재사용 검사는 생략했어요.");
+  // ⑥ 예측 채점(우연 수준인지)
+  const t=sumScore("bayes","solo"), nn=t.hit+t.miss;
+  if(nn>=30){ const z=(t.hit-nn/2)/Math.sqrt(nn/4); out.tests.push({id:"score", name:"⑥ 프로그램 예측이 우연(50%)보다 잘 맞는가 (예측 채점)", p:pTwo(z), detail:`맞춤 ${t.hit} · 틀림 ${t.miss} (적중률 ${(t.hit/nn*100).toFixed(1)}%, 무 ${t.tie}판 제외)`}); }
+  else out.notes.push(`예측 채점 기록이 ${nn}판이라 ⑥ 검정은 생략했어요(30판 이상 필요).`);
+  // 다중검정 보정(Holm)
+  const m=out.tests.length, idx=out.tests.map((_,i)=>i).sort((x,y)=>out.tests[x].p-out.tests[y].p); let maxAdj=0;
+  idx.forEach((ti,r)=>{ const adj=Math.min(1,out.tests[ti].p*(m-r)); maxAdj=Math.max(maxAdj,adj); out.tests[ti].adj=maxAdj; });
+  // 현재 표본으로 검출할 수 있는 쏠림 크기(P vs B)
+  const pb=cnt.P+cnt.B; out.mde=pb? 1.96*Math.sqrt(0.25/pb)*100 : null;
+  out.nInc=nInc; out.shortSets=sets.filter(q=>q.length<55).length;
+  return out;
+}
+function reportText(R){
+  const L=[]; L.push(`연구 리포트 — ${new Date().toLocaleString()}`);
+  L.push(`데이터: ${R.n}세트 · ${R.hands.toLocaleString()}판 (미완결 ${R.nInc||0}세트, 55판 미만 ${R.shortSets||0}세트)`);
+  if(R.tooFew){ L.push("데이터가 너무 적어 아직 검정할 수 없어요(2세트·100판 이상 필요)."); return L.join("\n"); }
+  const sig=R.tests.filter(t=>t.adj<0.05);
+  for(const t of R.tests) L.push(`${t.name}\n   ${t.detail}\n   p=${t.p<0.0001?"<0.0001":t.p.toFixed(4)} · 보정 후 p=${t.adj<0.0001?"<0.0001":t.adj.toFixed(4)} → ${t.adj<0.05?"구분됨(유의)":"구분되지 않음"}`);
+  if(R.examples.length) L.push("재사용 의심 예시:\n   "+R.examples.join("\n   "));
+  L.push("");
+  L.push(sig.length ? `결론: 이론(무작위)과 구분되는 신호가 ${sig.length}개 있습니다 — ${sig.map(t=>t.name.split(" ")[0]).join(", ")}. 데이터 입력 오류나 같은 게임의 중복 기록일 가능성을 먼저 확인한 뒤 새 데이터로 재현되는지 보세요.`
+    : "결론: 현재 데이터로는 결과가 이론 확률·무작위와 구분되는 증거가 없습니다. 이것은 '패턴이 없다'는 증명이 아니라, 지금 표본 크기로는 검출되지 않았다는 뜻입니다.");
+  if(R.mde!=null) L.push(`현재 표본(P·B ${(R.cnt.P+R.cnt.B).toLocaleString()}판)으로 검출할 수 있는 P·B 쏠림은 대략 ±${R.mde.toFixed(1)}%p 이상입니다. 그보다 작은 차이는 데이터가 더 필요합니다.`);
+  for(const n of R.notes) L.push("참고: "+n);
+  L.push("주의: 완전히 같은 세트는 중복으로 하나만 남기므로 '통째로 똑같은 세트'는 ④에 잡히지 않습니다(같은 게임을 두 번 기록한 것과 구분할 수 없기 때문). 이를 검증하려면 기록에 시각·테이블 정보가 필요합니다.");
+  return L.join("\n");
+}
+let lastReportText="";
+function renderReport(){
+  const box=$("reportOut"); box.textContent="계산 중…";
+  setTimeout(()=>{
+    try{
+      const R=buildReport(); lastReportText=reportText(R);
+      let h=`<div class="muted" style="margin-bottom:8px">${R.n}세트 · ${R.hands.toLocaleString()}판 기준</div>`;
+      if(R.tooFew){ h+=`<div class="banner info">데이터가 너무 적어 아직 검정할 수 없어요(2세트·100판 이상 필요).</div>`; }
+      else{
+        h+='<table><thead><tr><th>검정</th><th>결과</th><th>p값(보정 후)</th><th>판정</th></tr></thead><tbody>'+R.tests.map(t=>`<tr><td>${t.name}</td><td style="text-align:left" class="muted">${t.detail}</td><td>${t.p<0.0001?"<0.0001":t.p.toFixed(4)} (${t.adj<0.0001?"<0.0001":t.adj.toFixed(4)})</td><td><span class="tag ${t.adj<0.05?"warn":"ok"}">${t.adj<0.05?"구분됨":"구분 안 됨"}</span></td></tr>`).join("")+"</tbody></table>";
+        const sig=R.tests.filter(t=>t.adj<0.05);
+        h+=`<div class="banner ${sig.length?"warn":"info"}" style="margin-top:10px">${sig.length?`이론(무작위)과 구분되는 신호가 ${sig.length}개 있어요: ${sig.map(t=>t.name.split(" ")[0]).join(", ")}. 입력 오류나 같은 게임의 중복 기록일 수 있으니 먼저 확인하고, 새 데이터로 다시 나오는지 보세요.`:"현재 데이터로는 이론 확률·무작위와 구분되는 증거가 없어요. '패턴이 없다'는 증명이 아니라, 지금 표본으로는 검출되지 않았다는 뜻입니다."}</div>`;
+        if(R.mde!=null) h+=`<div class="tiny muted" style="margin-top:6px">현재 표본으로 검출 가능한 P·B 쏠림: 대략 ±${R.mde.toFixed(1)}%p 이상 (그보다 작은 차이는 데이터가 더 필요)</div>`;
+        if(R.examples.length) h+=`<div class="tiny" style="margin-top:8px"><b>재사용 의심 예시</b><br>${R.examples.map(x=>"· "+x).join("<br>")}</div>`;
+        for(const n of R.notes) h+=`<div class="tiny muted" style="margin-top:6px">참고: ${n}</div>`;
+        h+=`<div class="tiny muted" style="margin-top:8px">주의: 완전히 같은 세트는 중복으로 하나만 남기므로 '통째로 똑같은 세트'는 ④에 잡히지 않습니다(같은 게임을 두 번 기록한 것과 구분할 수 없기 때문). 이를 검증하려면 기록에 시각·테이블 정보가 필요합니다. p값은 여러 검정을 함께 보는 것을 고려해 Holm 방식으로 보정했습니다.</div>`;
+      }
+      box.innerHTML=h; $("btnReportSave").disabled=false;
+    }catch(e){ reportError(e); box.textContent="리포트를 만들지 못했어요."; }
+  },30);
+}
 /* --- 내 데이터 탭 --- */
 function renderData(){
   const sets=allSets(), counts={B:0,P:0,T:0}; let hands=0, mn=1e9, mx=0;
@@ -2164,7 +2267,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
