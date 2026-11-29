@@ -90,6 +90,14 @@
   .coords{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
   .coords label{font-size:12.5px;color:var(--muted);display:block} .coords input{width:100%}
   #log{max-height:160px;overflow:auto;font-size:13px;color:var(--muted);line-height:1.6}
+  .mini{padding:10px;border:0;border-radius:0;box-shadow:none}
+  .mini h2{font-size:14px}
+  .mini .tiles{gap:6px;margin:4px 0 6px}
+  .mini .tile{padding:7px 3px;border-radius:10px}
+  .mini .tile .nm{font-size:12px} .mini .tile .pc{font-size:23px} .mini .tile .ci{font-size:10.5px}
+  .mini .chip{width:19px;height:19px;font-size:10.5px}
+  .mini .chips{gap:3px;min-height:22px}
+  .mini .hide-mini{display:none!important}
   #toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
   #toast.show{opacity:1}
   @media (prefers-reduced-motion: reduce){#toast{transition:none}}
@@ -191,11 +199,11 @@
         <div class="card" id="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <h2 style="margin:0">지금 상태</h2>
-            <button class="small" id="btnPip">작은 창으로 띄우기</button>
+            <button class="small hide-mini" id="btnPip">작은 창으로 띄우기</button>
           </div>
           <div id="panelStatus" class="tag" style="margin-top:8px">대기 중</div>
 
-          <div style="margin-top:12px" class="tiny muted">현재 세트 <b id="curCount" style="color:var(--ink)">0판</b></div>
+          <div style="margin-top:10px" class="tiny muted">현재 세트 <b id="curCount" style="color:var(--ink)">0판</b></div>
           <div class="chips" id="chips"></div>
 
           <h2 style="margin-top:12px">다음 판 확률 <span class="tiny muted" id="modeInfo" style="font-weight:400"></span></h2>
@@ -206,16 +214,16 @@
           </div>
           <div id="verdict" class="tiny"></div>
 
-          <details style="margin-top:12px;border:0;padding:0;background:none">
+          <details class="hide-mini" style="margin-top:12px;border:0;padding:0;background:none">
             <summary style="padding:4px 0;font-weight:500;color:var(--muted)">직전 몇 판 패턴으로 본 참고 표</summary>
             <table id="slide"><thead><tr><th>직전 판 수</th><th>건수</th><th>B</th><th>P</th><th>T</th></tr></thead><tbody></tbody></table>
           </details>
 
-          <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+          <div class="hide-mini" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
             <div class="tiny muted">모은 데이터 <b id="dataCount" style="color:var(--ink)"></b> <span id="goalTxt"></span></div>
             <div class="progress" style="margin-top:6px"><i id="goalBar" style="width:0%"></i></div>
           </div>
-          <div class="tiny muted" style="margin-top:10px">확률은 이론값(B 45.9% · P 44.6% · T 9.5%) 근처에서만 움직이는 것이 정상입니다. 건수와 신뢰구간 없이 숫자만 보고 판단하지 마세요.</div>
+          <div class="tiny muted hide-mini" style="margin-top:10px">확률은 이론값(B 45.9% · P 44.6% · T 9.5%) 근처에서만 움직이는 것이 정상입니다. 건수와 신뢰구간 없이 숫자만 보고 판단하지 마세요.</div>
         </div>
       </div>
 
@@ -573,9 +581,17 @@ function tick(){
   }
   render();
 }
+let worker=null;
 function startLoop(){
-  clearInterval(timer);
-  timer=setInterval(tick, Math.max(300, (Number($("pollSec").value)||1)*1000)); tick();
+  clearInterval(timer); if(worker){ worker.terminate(); worker=null; }
+  const ms=Math.max(300, (Number($("pollSec").value)||1)*1000);
+  // 다른 탭을 보고 있어도 읽기가 느려지지 않도록 워커 타이머를 쓴다(안 되면 일반 타이머)
+  try{
+    const src="let id=null;onmessage=e=>{clearInterval(id);id=setInterval(()=>postMessage(0),e.data)}";
+    worker=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+    worker.onmessage=tick; worker.postMessage(ms);
+  }catch(e){ worker=null; timer=setInterval(tick, ms); }
+  tick();
 }
 
 /* --- 안내 문구 / 단계 --- */
@@ -612,7 +628,8 @@ function render(){
   updateGuide();
   const cur=tracker.cur, sets=tracker.sets;
   const chips=$("chips"); chips.textContent="";
-  for(const ch of cur.slice(-26)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; s.title=NAMES[ch]; chips.append(s); }
+  const maxChips=$("panel").classList.contains("mini")?14:26;
+  for(const ch of cur.slice(-maxChips)){ const s=document.createElement("span"); s.className="chip "+ch; s.textContent=ch; s.title=NAMES[ch]; chips.append(s); }
   $("curCount").textContent=cur.length+"판";
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
   const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
@@ -672,12 +689,13 @@ $("btnPause").addEventListener("click", ()=>{ paused=!paused; render(); });
 async function openPip(){
   if(!("documentPictureInPicture" in window)){ toast("작은 창은 최신 크롬에서만 열 수 있어요."); return; }
   try{
-    pipWin=await documentPictureInPicture.requestWindow({width:340,height:560});
+    pipWin=await documentPictureInPicture.requestWindow({width:300,height:340});
     for(const sheet of document.styleSheets){ try{ const st=pipWin.document.createElement("style"); st.textContent=[...sheet.cssRules].map(r=>r.cssText).join("\n"); pipWin.document.head.append(st);}catch(e){} }
     const cs=getComputedStyle(document.body);
     pipWin.document.body.style.cssText=`margin:0;padding:8px;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
-    const host=$("pipHost"), panel=$("panel"); pipWin.document.body.append(panel);
-    pipWin.addEventListener("pagehide", ()=>{ host.append(panel); pipWin=null; render(); });
+    const host=$("pipHost"), panel=$("panel"); panel.classList.add("mini"); pipWin.document.body.append(panel);
+    pipWin.addEventListener("pagehide", ()=>{ panel.classList.remove("mini"); host.append(panel); pipWin=null; render(); });
+    toast("작은 창이 열렸어요. 원하는 곳으로 옮기고 크기를 줄여 쓰세요. 이 탭은 닫지 마세요.");
     render();
   }catch(e){ toast("작은 창을 열지 못했어요: "+e.message); }
 }
