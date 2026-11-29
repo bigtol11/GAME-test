@@ -11,8 +11,10 @@ SYMS = "BPT"
 THEORY = np.array([0.458597, 0.446247, 0.095156])  # 8덱 이론 확률 B, P, T
 
 
-def gen_sets(n_sets: int, seed: int = 0, bias: dict[str, tuple[float, float, float]] | None = None) -> list[str]:
-    """bias: {'PPP': (pB, pP, pT)} 처럼 직전 패턴이 일치하면 해당 확률로 다음 결과를 뽑는다."""
+def gen_sets(n_sets: int, seed: int = 0, bias: dict[str, tuple[float, float, float]] | None = None,
+             bias_fn=None) -> list[str]:
+    """bias: {'PPP': (pB, pP, pT)} 처럼 직전 패턴이 일치하면 해당 확률로 다음 결과를 뽑는다.
+    bias_fn: 지금까지의 세트(seq) -> (pB, pP, pT) 또는 None. 본매 모양처럼 복잡한 편향을 심을 때 쓴다."""
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n_sets):
@@ -20,7 +22,11 @@ def gen_sets(n_sets: int, seed: int = 0, bias: dict[str, tuple[float, float, flo
         seq = ""
         for _ in range(n):
             p = THEORY
-            if bias:
+            if bias_fn:
+                r = bias_fn(seq)
+                if r is not None:
+                    p = np.array(r)
+            if bias and p is THEORY:
                 for pat, probs in bias.items():
                     if seq.endswith(pat):
                         p = np.array(probs)

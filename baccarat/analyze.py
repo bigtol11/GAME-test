@@ -380,7 +380,7 @@ def prefix_vs_chance(sets: list[str], k: int = 6, sims: int = 200, seed: int = 0
 
 
 # ---------------------------------------------------------------- 리포트
-def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100, prefix_lens=(6, 12)) -> str:
+def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100, prefix_lens=(6, 12), roads: bool = True) -> str:
     L: list[str] = []
     br = base_rates(sets)
     L += ["# 바카라 데이터 분석 리포트", "",
@@ -426,6 +426,9 @@ def full_report(sets: list[str], ks=(3, 4, 5, 6, 7), sims: int = 100, prefix_len
             L.append(f"| {k} | 0 | - | - | {ab.get('mean_per_bet', float('nan')):+.4f} |")
     L += ["", "> 해석 가이드: p<0.05 가 여러 개 보여도 검정 개수가 많으면 우연히 나옵니다. "
               "Q4(검증 재현)와 Q5(CI가 0을 넘는지)가 진짜 신호의 기준입니다."]
+    if roads:
+        from .roads import road_report_lines
+        L += [""] + road_report_lines(sets)
     return "\n".join(L)
 
 
@@ -445,6 +448,7 @@ if __name__ == "__main__":
     r.add_argument("--sims", type=int, default=100)
     r.add_argument("--prefix-lens", default="6,12", help="세트 앞부분 일치 검정 판 수(쉼표). 예: 6,12,18")
     r.add_argument("--ks", default="3,4,5,6,7", help="직전 k판 패턴 길이(쉼표)")
+    r.add_argument("--no-roads", action="store_true", help="본매 모양 검정과 베이즈 백테스트를 건너뜀(빠르게)")
 
     m = sub.add_parser("match", help="현재 진행 기록과 앞부분이 일치하는 과거 세트 찾기·다음 판 확률")
     m.add_argument("history", help="현재 세트 진행 기록, 예: PBPTBTPPB")
@@ -464,7 +468,7 @@ if __name__ == "__main__":
     else:
         if a.cmd is None:  # 하위 호환: python -m baccarat.analyze data/sets.csv
             a = ap.parse_args(["report"] + __import__("sys").argv[1:])
-        rep = full_report(load_sets(a.csv), ks=_ints(a.ks), sims=a.sims, prefix_lens=_ints(a.prefix_lens))
+        rep = full_report(load_sets(a.csv), ks=_ints(a.ks), sims=a.sims, prefix_lens=_ints(a.prefix_lens), roads=not a.no_roads)
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(rep, encoding="utf-8")
         print(rep)

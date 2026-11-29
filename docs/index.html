@@ -419,9 +419,17 @@
       <div class="bar" style="margin-top:0">
           <button id="btnExport">백업 파일 저장 (CSV)</button>
           <label class="btn" for="fileCsv">백업 불러오기</label>
-          <input id="fileCsv" type="file" accept=".csv,text/csv" hidden>
+          <input id="fileCsv" type="file" accept=".csv,text/csv" multiple hidden>
         </div>
-        <div class="tiny muted" style="margin-top:8px">데이터는 이 컴퓨터의 브라우저에만 저장됩니다. 가끔 백업 파일을 저장해 두세요. 프로그램을 새로 받아도 백업 파일을 불러오면 이어서 쓸 수 있습니다.</div>
+        <div class="tiny muted" style="margin-top:8px">데이터는 이 컴퓨터의 브라우저에만 저장됩니다. 가끔 백업 파일을 저장해 두세요. 프로그램을 새로 받아도 백업 파일을 불러오면 이어서 쓸 수 있습니다. 백업 불러오기는 CSV 파일을 <b>여러 개 한꺼번에</b> 골라도 되고, 이미 있는 세트는 자동으로 제외합니다.</div>
+        <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+          <b>여러 사람이 함께 연구할 때</b>
+          <div class="tiny muted" style="margin:4px 0 8px">아래 두 칸을 적어 두면 내보내는 CSV의 출처 열에 "수집자|사이트"가 기록되어, 여러 사람의 파일을 합친 뒤에도 누가 어디서 모은 데이터인지 구분할 수 있습니다. 실명 대신 별명이나 코드를 쓰세요.</div>
+          <div class="coords" style="grid-template-columns:1fr 1fr">
+            <label>수집자 (별명·코드)<input id="collector" type="text" placeholder="예: A01" maxlength="30" style="width:100%;min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit"></label>
+            <label>사이트 · 테이블 이름<input id="siteName" type="text" placeholder="예: 사이트1-테이블3" maxlength="40" style="width:100%;min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit"></label>
+          </div>
+        </div>
 
       <div class="bar">
         <button class="small" id="btnDelLast">마지막 세트 지우기</button>
@@ -728,7 +736,7 @@ const tracker=new Tracker();
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","collector","siteName"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -1190,7 +1198,9 @@ $("btnUnmini").addEventListener("click", ()=>{ if(pipWin) pipWin.close(); docume
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
 async function exportCsv(){
   const lines=["set_id,n,sequence,source"];
-  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},web`);
+  const clean=v=>String(v||"").replace(/[,\r\n"]/g," ").trim();
+  const who=clean($("collector").value)||"web", site=clean($("siteName").value), src=site?`${who}|${site}`:who;
+  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},${src}`);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
   a.download=`sets_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   markBackup(tracker.sets.length); log(`백업 저장: ${tracker.sets.length}세트`); toast(`${tracker.sets.length}세트를 백업 파일로 저장했어요`); render();
@@ -1198,12 +1208,16 @@ async function exportCsv(){
 $("btnExport").addEventListener("click", exportCsv);
 $("btnBackupNow").addEventListener("click", exportCsv);
 $("fileCsv").addEventListener("change", async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",");
-  const idx=head.indexOf("sequence"); let added=0, bad=0;
-  for(const r of rows){ const seq=(r.split(",")[idx]||"").trim().toUpperCase(); if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; } else bad++; }
+  const files=[...e.target.files]; if(!files.length) return;
+  let added=0, dup=0, bad=0;
+  for(const f of files){
+    const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",").map(h=>h.replace(/"/g,"").trim());
+    const idx=head.indexOf("sequence");
+    for(const r of rows){ const seq=(r.split(",")[idx]||"").replace(/"/g,"").trim().toUpperCase();
+      if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; else dup++; } else bad++; }
+  }
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
-  log(`백업 불러옴: ${added}세트 추가(형식 오류 ${bad}줄 무시)`); toast(`${added}세트를 불러왔어요`); render();
+  log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
 for(const id of ["matchMode","matchLen","startAt","minN","minLen"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
