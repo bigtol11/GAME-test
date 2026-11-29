@@ -37,3 +37,35 @@ def test_merge_without_source_column_uses_filename(tmp_path):
     write_sets_csv(gen_sets(3, seed=4), str(tmp_path / "park.csv"))
     r = merge([str(tmp_path / "park.csv")], str(tmp_path / "o.csv"))
     assert r["unique"] == 3 and list(r["by_source"]) == ["sim"]
+
+
+def test_merge_supersedes_prefix_of_incomplete_and_keeps_complete_flag(tmp_path):
+    full = gen_sets(1, seed=8)[0]
+    short = full[:58]                                   # 한 사람이 58판째에 들어와서 저장한 같은 세트
+    other = gen_sets(1, seed=9)[0][:57]                 # 다른 테이블의 미완결 세트(대체되지 않음)
+    with open(tmp_path / "a.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["x", len(short), short, "A01", 0])
+        w.writerow(["x", len(other), other, "A01", 0])
+    with open(tmp_path / "b.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["x", len(full), full, "B02", 1])
+    r = merge([str(tmp_path / "a.csv"), str(tmp_path / "b.csv")], str(tmp_path / "o.csv"))
+    assert r["superseded"] == 1 and r["unique"] == 2 and r["incomplete"] == 1
+    with open(tmp_path / "o.csv", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert {x["sequence"]: x["complete"] for x in rows} == {full: "1", other: "0"}
+
+
+def test_load_sets_only_complete(tmp_path):
+    from baccarat.analyze import load_sets
+    a, b = gen_sets(2, seed=5)
+    with open(tmp_path / "s.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["x", len(a), a, "s", 1])
+        w.writerow(["x", len(b), b[:57], "s", 0])
+    assert load_sets(tmp_path / "s.csv") == [a, b[:57]]
+    assert load_sets(tmp_path / "s.csv", only_complete=True) == [a]

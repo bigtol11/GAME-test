@@ -294,7 +294,10 @@
           <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
           <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
-          <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
+          <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
+          </div>
+          <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
+          <div class="field"><div>세트로 저장할 판 수 범위 (최대)<small>이보다 길게 이어진 세트는 저장하지 않습니다(결과표가 안 비워진 채 다른 세트가 이어 붙는 등의 오류 방지).</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
       </details>
 
@@ -417,6 +420,14 @@
       <h2>플레이어 · 뱅커 · 무 비율 (검은 선이 이론값)</h2>
       <div class="cmp" id="dBars"></div>
       <div id="dVerdict" class="banner info" style="margin-top:14px"></div>
+    </div>
+    <div class="card">
+      <h2>저장 기준과 제외된 세트</h2>
+      <div class="muted tiny" id="critTxt" style="margin-bottom:8px"></div>
+      <table id="discardTable"></table>
+      <h2 style="margin-top:14px">저장된 세트의 판 수 분포</h2>
+      <div class="tiny muted" style="margin-bottom:6px">범위를 어디까지로 할지 정할 때 참고하세요. 몰려 있는 구간이 실제 세트 길이입니다.</div>
+      <table id="lenDist"></table>
     </div>
     <div class="card">
       <h2>예측 채점 기록</h2>
@@ -773,13 +784,24 @@ function recognize(imgData){
  * 3. 세트 추적기: 읽은 결과표 -> 현재 세트 / 저장할 세트
  * =================================================================== */
 class Tracker{
-  constructor({minLen=55}={}){ this.minLen=minLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); }
-  addSet(s){ if(!s||this.known.has(s)) return false; this.known.add(s); this.sets.push(s); return true; }
+  constructor({minLen=55,maxLen=70,completeLen=60}={}){ this.minLen=minLen; this.maxLen=maxLen; this.completeLen=completeLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); this.incomplete=new Set(); }
+  // complete=false: 도중에 끝났지만 충분히 진행된 세트(미완결). 같은 세트의 일부는 중복으로 세지 않는다.
+  addSet(s, complete=true){
+    if(!s) return false;
+    if(this.known.has(s)){ if(complete && this.incomplete.has(s)){ this.incomplete.delete(s); return true; } return false; }
+    for(const t of [...this.incomplete]) if(s.length>t.length && s.startsWith(t)) this.removeSet(t);   // 앞부분만 있던 미완결 세트는 더 긴 세트로 교체
+    if(!complete){ for(const t of this.sets) if(t.length>s.length && t.startsWith(s)) return false; }   // 이미 더 긴 세트가 있으면 저장하지 않음
+    this.known.add(s); this.sets.push(s); if(!complete) this.incomplete.add(s); return true;
+  }
+  removeSet(t){ const i=this.sets.indexOf(t); if(i>=0) this.sets.splice(i,1); this.known.delete(t); this.incomplete.delete(t); }
   _finish(events){
-    if(this.cur.length>=this.minLen){
-      events.push(this.addSet(this.cur) ? {type:"saved", seq:this.cur} : {type:"duplicate", seq:this.cur});
+    if(this.cur.length>=this.minLen && this.cur.length<=this.maxLen){
+      const complete=this.cur.length>=this.completeLen;   // 표가 비워졌어도 이보다 짧으면 표가 사라진 것일 수 있어 미완결
+      events.push(this.addSet(this.cur,complete) ? (complete?{type:"saved", seq:this.cur}:{type:"saved", seq:this.cur, complete:false, reason:"short-reset"}) : {type:"duplicate", seq:this.cur});
+    } else if(this.cur.length>this.maxLen){
+      events.push({type:"discarded", len:this.cur.length, reason:"long"});
     } else if(this.cur.length>0){
-      events.push({type:"discarded", len:this.cur.length});
+      events.push({type:"discarded", len:this.cur.length, reason:"short"});
     }
   }
   // 같은 읽기 결과가 연속 2번 나와야 반영(깜박임·순간 오인식 방지)
@@ -800,7 +822,9 @@ class Tracker{
     if(this.cur.length>=6){
       const ov=Math.min(seq.length,this.cur.length); let mm=0; for(let i=0;i<ov;i++) if(seq[i]!==this.cur[i]) mm++;
       if(mm>=Math.max(4, Math.ceil(ov*0.15))){
-        events.push({type:"discarded", len:this.cur.length, reason:"switch"}); this.cur=seq; events.push({type:"newshoe", reason:"switch"}); return events;
+        if(this.cur.length>=this.minLen && this.cur.length<=this.maxLen) events.push(this.addSet(this.cur,false) ? {type:"saved", seq:this.cur, complete:false, reason:"switch"} : {type:"duplicate", seq:this.cur});
+        else events.push({type:"discarded", len:this.cur.length, reason:"switch"});
+        this.cur=seq; events.push({type:"newshoe", reason:"switch"}); return events;
       }
     }
     if(this.cur.length>=10 && seq.length < this.cur.length*0.5){
@@ -824,22 +848,25 @@ const tracker=new Tracker();
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen"];
 let soundOn=true;
 function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
+    if(c.ver!==2) delete c.minLen;   // 기본 최소 판 수가 55 → 50(약 80%)으로 바뀜
     if(c.region) region=c.region;
     if(c.soundOn===false) soundOn=false;
     for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
     if(!$("insetStrength").value) $("insetStrength").value="60";
     JSON.parse(localStorage.getItem(setsKey)||"[]").forEach(x=>tracker.addSet(x));
+    for(const x of JSON.parse(localStorage.getItem(incKey)||"[]")) if(tracker.known.has(x)) tracker.incomplete.add(x);
   }catch(e){}
 }
 function saveCfg(){
-  try{ const c={region, soundOn}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
+  try{ const c={region, soundOn, ver:2}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
-function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); }catch(e){} }
+const incKey="bac_incomplete_v1";
+function saveSets(){ try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
 function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }catch(e){ return 0; } }
 function markBackup(n){ try{ localStorage.setItem(backupKey, String(n)); }catch(e){} }
 
@@ -989,21 +1016,36 @@ function process(){
 
 /* 읽은 결과표 한 장을 반영: 세트 추적, 소리, 채점, 기록 */
 function applyReading(rec){
-  tracker.minLen=Number($("minLen").value)||55;
+  tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq);
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
-    if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
+    if(e.type==="saved" && e.complete===false){
+      saveSets(); countDiscard("savedIncomplete");
+      if(e.reason==="switch"){ log(`미완결 세트 저장: ${e.seq.length}판 (다른 테이블로 옮김, 누적 ${tracker.sets.length}세트)`); toast(`다른 테이블로 옮겼어요. 이전 세트(${e.seq.length}판)는 미완결 세트로 저장했어요.`); }
+      else { log(`미완결 세트 저장: ${e.seq.length}판 (표가 비워졌지만 ${tracker.completeLen}판 미만이라 미완결로 표시)`); toast(`표가 비워졌지만 ${e.seq.length}판이라 미완결 세트로 저장했어요.`); }
+    }
+    else if(e.type==="saved"){ saveSets(); log(`세트 저장: ${e.seq.length}판 (누적 ${tracker.sets.length}세트)`); toast(`세트 ${tracker.sets.length}개째 저장했어요 (${e.seq.length}판)`); }
     else if(e.type==="duplicate") log("이미 저장된 세트라 건너뜀");
     else if(e.type==="grow"){ lastGrowTs=Date.now(); }
-    else if(e.type==="discarded"){ if(e.reason==="switch"){ log(`다른 테이블로 옮긴 것으로 보여 이전 세트(${e.len}판)는 저장하지 않음`); toast("다른 테이블로 옮긴 것을 감지했어요. 이전 세트는 저장하지 않았어요."); } else log(`판 수가 적어(${e.len}판) 저장하지 않음`); }
+    else if(e.type==="discarded"){ countDiscard(e.reason||"short"); if(e.reason==="long") log(`판 수가 너무 많아(${e.len}판) 저장하지 않음`); else if(e.reason==="switch"){ log(`다른 테이블로 옮긴 것으로 보여 이전 세트(${e.len}판)는 저장하지 않음`); toast("다른 테이블로 옮긴 것을 감지했어요. 이전 세트는 저장하지 않았어요."); } else log(`판 수가 적어(${e.len}판) 저장하지 않음`); }
     else if(e.type==="reset") log("결과표가 비워짐: 새 세트 시작");
     else if(e.type==="newshoe") log("새 세트 시작 감지");
     else if(e.type==="correct") log("인식 결과 보정");
+  }
+  // 지금 세트가 처음으로 최소 판 수 이상이 되면 그 자리에서 바로 저장(미완결). 이미 55판 이상인 테이블에 들어온 경우도 마찬가지라
+  // 실험자가 더 머물지 않고 바로 다른 테이블로 옮겨도 된다. 이후 더 긴 기록(또는 완결)이 들어오면 자동으로 교체된다.
+  if(!checkpointDone && tracker.cur.length>=tracker.minLen && tracker.cur.length<=tracker.maxLen){
+    checkpointDone=true;
+    if(tracker.addSet(tracker.cur,false)){
+      saveSets(); countDiscard("savedIncomplete");
+      if(firstSeenLen>=tracker.minLen){ log(`이미 ${tracker.cur.length}판 진행된 테이블이라 바로 저장함(미완결 세트)`); toast(`이미 ${tracker.cur.length}판이 진행된 테이블이라 지금까지의 결과를 바로 저장했어요. 다른 테이블로 옮기셔도 돼요.`); }
+      else log(`${tracker.cur.length}판이 되어 임시 저장함(미완결 세트, 세트가 끝나면 완결로 교체)`);
+    }
   }
   return evs;
 }
@@ -1057,6 +1099,11 @@ let score=emptyScore(), pending=null, marks=[];
 /* --- 세트별 예측 기록 --- */
 const logKey="bac_setlog_v1";
 const newTally=()=>({hit:0,miss:0,tie:0,by:{}});
+const discardKey="bac_discard_v1";
+let discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0};
+function loadDiscard(){ try{ const o=JSON.parse(localStorage.getItem(discardKey)||"null"); if(o) discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0,...o}; }catch(e){} }
+function countDiscard(reason){ discard[reason]=(discard[reason]||0)+1; try{ localStorage.setItem(discardKey, JSON.stringify(discard)); }catch(e){} }
+let checkpointDone=false;
 let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
 function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
 function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
@@ -1295,10 +1342,10 @@ $("btnUnmini").addEventListener("click", ()=>{ if(pipWin) pipWin.close(); docume
 
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
 async function exportCsv(){
-  const lines=["set_id,n,sequence,source"];
+  const lines=["set_id,n,sequence,source,complete"];
   const clean=v=>String(v||"").replace(/[,\r\n"]/g," ").trim();
   const who=clean($("collector").value)||"web", site=clean($("siteName").value), src=site?`${who}|${site}`:who;
-  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},${src}`);
+  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},${src},${tracker.incomplete.has(s)?0:1}`);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
   a.download=`sets_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   markBackup(tracker.sets.length); log(`백업 저장: ${tracker.sets.length}세트`); toast(`${tracker.sets.length}세트를 백업 파일로 저장했어요`); render();
@@ -1310,14 +1357,14 @@ $("fileCsv").addEventListener("change", async e=>{
   let added=0, dup=0, bad=0;
   for(const f of files){
     const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",").map(h=>h.replace(/"/g,"").trim());
-    const idx=head.indexOf("sequence");
-    for(const r of rows){ const seq=(r.split(",")[idx]||"").replace(/"/g,"").trim().toUpperCase();
-      if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq)) added++; else dup++; } else bad++; }
+    const idx=head.indexOf("sequence"), ci=head.indexOf("complete");
+    for(const r of rows){ const cols=r.split(","), seq=(cols[idx]||"").replace(/"/g,"").trim().toUpperCase(), comp=ci<0 || (cols[ci]||"1").replace(/"/g,"").trim()!=="0";
+      if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq,comp)) added++; else dup++; } else bad++; }
   }
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 $("btnSound").addEventListener("click", ()=>{ soundOn=!soundOn; renderSoundBtn();
@@ -1330,7 +1377,15 @@ $("btnScoreReset").onclick=()=>{
 $("btnSoundTest").addEventListener("click", ()=>ding());
 renderSoundBtn();
 window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.preventDefault(); e.returnValue=""; } });
-window.addEventListener("pagehide", ()=>{ if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(tracker.cur.length, true); });
+window.addEventListener("pagehide", ()=>{
+  const n=tracker.cur.length;
+  if(n>0){
+    const mn=Number($("minLen").value)||55, mx=Number($("maxLen").value)||70;
+    if(n>=mn && n<=mx){ if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
+    else countDiscard("aborted");
+  }
+  if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(tracker.cur.length, true);
+});
 
 
 /* ===================================================================
@@ -1487,6 +1542,14 @@ function renderData(){
   $("dSets").textContent=sets.length; $("dHands").textContent=hands.toLocaleString();
   $("dLen").textContent=sets.length?`${mn}~${mx}`:"-";
   renderScoreTable();
+  const mn2=Number($("minLen").value)||55, mx2=Number($("maxLen").value)||70, nInc=tracker.incomplete.size;
+  const cl2=Number($("completeLen").value)||60;
+  $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}~${mx2}판</b>이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이거나 ${mx2}판을 넘으면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 고급 설정에서 바꿉니다.`;
+  const dr=[["short","결과표는 비워졌지만 너무 짧음",`${mn2}판 미만. 세트 도중에 표가 잘못 비워진 것으로 봄`],["long","너무 김",`${mx2}판 초과`],["switch",`다른 테이블로 옮김 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기"],["aborted",`도중에 창을 닫음·새로고침 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기(예측 성적은 세트별 기록에 보관)"]];
+  $("discardTable").innerHTML='<thead><tr><th>제외 이유</th><th>건수</th><th class="note">설명</th></tr></thead><tbody>'+dr.map(([k,l,d])=>`<tr><td>${l}</td><td>${discard[k]||0}</td><td style="text-align:left" class="muted">${d}</td></tr>`).join("")+`<tr><td>미완결로 저장한 횟수 (${mn2}판 이상, 이후 완결 세트로 교체될 수 있음)</td><td>${discard.savedIncomplete||0}</td><td style="text-align:left" class="muted">같은 세트의 더 긴 기록이 들어오면 자동으로 교체됩니다</td></tr><tr style="font-weight:700"><td>저장된 세트 합계</td><td>${sets.length}</td><td style="text-align:left" class="muted">완결 ${sets.length-nInc} + 미완결 ${nInc}</td></tr></tbody>`;
+  const dist={}; for(const q of sets) dist[q.length]=(dist[q.length]||0)+1;
+  const keys=Object.keys(dist).map(Number).sort((a,b)=>a-b), mxc=Math.max(1,...Object.values(dist));
+  $("lenDist").innerHTML = keys.length ? '<thead><tr><th>판 수</th><th>세트 수</th><th class="note"></th></tr></thead><tbody>'+keys.map(k=>`<tr><td>${k}판${(k<mn2||k>mx2)?' <span class="tag warn">범위 밖</span>':""}</td><td>${dist[k]}</td><td style="text-align:left"><span class="rateBar" style="width:${Math.max(6,dist[k]/mxc*160).toFixed(0)}px"><i style="width:100%"></i></span></td></tr>`).join("")+"</tbody>" : '<tbody><tr><td class="muted" style="text-align:left">저장된 세트가 없습니다.</td></tr></tbody>';
   const bars=$("dBars"); bars.textContent="";
   for(const sym of ["P","B","T"]){
     const obs=hands?counts[sym]/hands:0, th=THEORY[sym], max=0.6;
@@ -1509,26 +1572,26 @@ function renderData(){
 let delAllTimer=null;
 $("btnDelLast").onclick=()=>{
   if(!tracker.sets.length) return toast("지울 세트가 없어요.");
-  const last=tracker.sets.pop(); tracker.known.delete(last); saveSets(); renderData(); render(); toast("마지막 세트를 지웠어요.");
+  const last=tracker.sets.pop(); tracker.known.delete(last); tracker.incomplete.delete(last); saveSets(); renderData(); render(); toast("마지막 세트를 지웠어요.");
 };
 $("btnDelAll").onclick=()=>{
   const b=$("btnDelAll");
   if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="정말 전부 삭제 (한 번 더 누르세요)"; clearTimeout(delAllTimer); delAllTimer=setTimeout(()=>{ b.dataset.arm=""; b.textContent="전체 삭제"; },4000); return; }
-  tracker.sets.length=0; tracker.known.clear(); saveSets(); markBackup(0); b.dataset.arm=""; b.textContent="전체 삭제"; renderData(); render(); toast("모든 데이터를 지웠어요.");
+  tracker.sets.length=0; tracker.known.clear(); tracker.incomplete.clear(); saveSets(); markBackup(0); b.dataset.arm=""; b.textContent="전체 삭제"; renderData(); render(); toast("모든 데이터를 지웠어요.");
 };
 const _render=render;
 render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData"); if(el) el.textContent=`${n}세트 · ${tracker.sets.reduce((a,q)=>a+q.length,0)}판 저장됨`; if(!$("tabData").hidden) renderData(); };
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
   el.textContent = lastGrowTs ? `새 결과를 읽은 지 ${Math.max(0,Math.round((Date.now()-lastGrowTs)/1000))}초 지났어요` : "";
 }
 setInterval(updateAge, 1000);
-loadCfg(); loadScore(); loadLog(); renderBox(); render(); renderLastSet();
+loadCfg(); loadScore(); loadLog(); loadDiscard(); renderBox(); render(); renderLastSet();
 </script>
 </body>
 </html>

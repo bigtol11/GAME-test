@@ -24,9 +24,11 @@ BANKER_PAYOUT = 0.95  # 수수료 5% 공제
 
 
 # ---------------------------------------------------------------- 로딩
-def load_sets(path: str | Path) -> list[str]:
-    with open(path, newline="", encoding="utf-8") as f:
-        return [r["sequence"] for r in csv.DictReader(f) if r["sequence"]]
+def load_sets(path: str | Path, only_complete: bool = False) -> list[str]:
+    """sets.csv 에서 세트 시퀀스를 읽는다. only_complete=True 면 complete 열이 0 인(도중에 끝난) 세트를 뺀다."""
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return [r["sequence"] for r in csv.DictReader(f)
+                if r["sequence"] and not (only_complete and (r.get("complete") or "1").strip() == "0")]
 
 
 def encode(seq: str) -> np.ndarray:
@@ -449,6 +451,7 @@ if __name__ == "__main__":
     r.add_argument("--prefix-lens", default="6,12", help="세트 앞부분 일치 검정 판 수(쉼표). 예: 6,12,18")
     r.add_argument("--ks", default="3,4,5,6,7", help="직전 k판 패턴 길이(쉼표)")
     r.add_argument("--no-roads", action="store_true", help="본매 모양 검정과 베이즈 백테스트를 건너뜀(빠르게)")
+    r.add_argument("--only-complete", action="store_true", help="도중에 끝난 미완결 세트(complete=0)는 제외하고 분석")
 
     m = sub.add_parser("match", help="현재 진행 기록과 앞부분이 일치하는 과거 세트 찾기·다음 판 확률")
     m.add_argument("history", help="현재 세트 진행 기록, 예: PBPTBTPPB")
@@ -468,7 +471,7 @@ if __name__ == "__main__":
     else:
         if a.cmd is None:  # 하위 호환: python -m baccarat.analyze data/sets.csv
             a = ap.parse_args(["report"] + __import__("sys").argv[1:])
-        rep = full_report(load_sets(a.csv), ks=_ints(a.ks), sims=a.sims, prefix_lens=_ints(a.prefix_lens), roads=not a.no_roads)
+        rep = full_report(load_sets(a.csv, only_complete=a.only_complete), ks=_ints(a.ks), sims=a.sims, prefix_lens=_ints(a.prefix_lens), roads=not a.no_roads)
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(rep, encoding="utf-8")
         print(rep)
