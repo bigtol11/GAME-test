@@ -170,6 +170,7 @@
   .mini .scoreBox{font-size:12px;padding:6px 8px;margin-top:8px}
   .dingTag{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;opacity:0;transition:opacity .15s}
   .dingTag.on{opacity:1}
+  #whyBody table{font-size:12px} #whyBody th,#whyBody td{white-space:nowrap;padding:3px 4px} #whyBody td:nth-child(2){white-space:normal;text-align:left;min-width:90px} #whyBody th:nth-child(2){text-align:left}
   .road{--rc:18px;display:grid;grid-template-rows:repeat(6,var(--rc));grid-auto-columns:var(--rc);gap:2px;overflow-x:auto;padding:4px 6px 8px 4px;border:1px solid var(--line);border-radius:8px;background:var(--soft);margin-top:4px}
   .rc{position:relative;width:var(--rc);height:var(--rc);border-radius:50%;border:3px solid;background:transparent}
   .rc.P{border-color:var(--P)} .rc.B{border-color:var(--B)}
@@ -274,8 +275,8 @@
           <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
           <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
           <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
-          <div class="field"><div>예측 방식<small><b>자동</b>은 과거 데이터가 충분하면 그것으로, 부족하면 지금 진행 중인 세트의 흐름(비율, 직전 결과 뒤의 흐름, 본매 연속 길이)으로 계산합니다. 어느 쪽이 더 잘 맞는지는 '예측 채점'으로 비교해 보세요.</small></div><select id="predMode"><option value="auto">자동 (추천)</option><option value="inset">이 세트 흐름만</option><option value="past">과거 데이터만</option></select></div>
-          <div class="field"><div>이 세트 흐름 반영 강도<small>강할수록 최근 결과에 숫자가 크게 움직이지만 우연에도 더 흔들립니다. 보통을 권장합니다.</small></div><select id="insetStrength"><option value="60">약함 (안정적)</option><option value="30" selected>보통</option><option value="12">강함 (민감)</option></select></div>
+          <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
+          <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
           <div class="field"><div>세트로 저장할 최소 판 수<small>결과표가 비워질 때 이 판 수 이상이면 한 세트로 저장합니다. 중복 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
         </div>
@@ -315,6 +316,10 @@
             <div class="tiny muted splitTxt" id="splitTxt"></div>
             <div id="heroNote" class="heroNote info">게임 화면을 선택하면 여기에 다음 판 확률이 표시됩니다.</div>
           </div>
+          <details class="hide-mini" id="whyBox" style="margin-top:10px;border:0;padding:0;background:none">
+            <summary style="padding:4px 0;font-weight:600">이 확률은 어떻게 계산했나요?</summary>
+            <div id="whyBody" class="tiny"></div>
+          </details>
           <div class="scoreBox" id="score"></div>
           <div id="verdict" class="tiny muted" style="margin-top:6px"></div>
 
@@ -449,28 +454,71 @@ function predictSliding(hist, sets, k, minN=30){
 }
 
 
-/* --- 현재 세트 흐름 기반 예측(과거 데이터 없이): 이론값을 기본으로 깔고 이 세트의 결과로 조금씩 갱신 --- */
-function predictInset(cur, alpha=30, w=6){
-  const cnt={B:0,P:0,T:0}; for(const c of cur) cnt[c]++;
-  const n=cur.length, pT0=THEORY.T, pP0=THEORY.P/(THEORY.P+THEORY.B);
-  const pT=(cnt.T+alpha*pT0)/(n+alpha);
-  const comp1=(cnt.P+alpha*pP0)/(cnt.P+cnt.B+alpha);          // 이 세트의 P:B 비율
-  const x=cur.split("").filter(c=>c!=="T"), m=x.length;
-  let shareP=comp1; const parts={comp1,cnt};
-  if(m>=2){
-    const s=x[m-1];
-    let xP=0,xB=0; for(let i=0;i<m-1;i++) if(x[i]===s){ if(x[i+1]==="P") xP++; else xB++; }
-    const comp2=(xP+w*comp1)/(xP+xB+w);                        // 직전 결과 뒤의 흐름(이 세트 안에서)
-    let L=1; for(let i=m-2;i>=0&&x[i]===s;i--) L++;            // 본매 연속 길이
-    let r=0,cont=0,opp=0;
-    for(let i=0;i<m-1;i++){ r=(i>0&&x[i]===x[i-1])?r+1:1; if(r===L){ if(x[i+1]===x[i]) cont++; else opp++; } }
-    const ps0=s==="P"?pP0:1-pP0;
-    const pCont=(cont+w*ps0)/(cont+opp+w);                     // 같은 길이의 연속 뒤에 이어졌는지
-    const comp3=s==="P"?pCont:1-pCont;
-    shareP=(comp2+comp3)/2; Object.assign(parts,{comp2,comp3,streak:{side:s,len:L,cont,opp}});
+/* --- 단계별 베이즈 보정 예측 -------------------------------------------------
+ * 시작은 이론 확률. 단계마다 "그 조건에서 실제로 나온 횟수"로 보정한다.
+ *   새 확률 = (조건에서 나온 횟수 + κ × 이전 단계 확률) ÷ (표본 수 + κ)
+ * 표본이 적으면 이전 단계에서 거의 움직이지 않고(우연에 휩쓸리지 않음), 많으면 데이터가 말하는 쪽으로 움직인다.
+ * 자료 = 과거 세트들(있으면) + 지금 세트의 이미 나온 부분.
+ * ------------------------------------------------------------------------ */
+const BAYES_K=6;
+let shapeCache={n:-1, tag:null, map:null};
+function shapeKeys(L,Lp,Lpp){ const a=Math.min(L,5), b=Math.min(Lp,4), c=Math.min(Lpp,4); return [`${a}`,`${a},${b}`,`${a},${b},${c}`]; }
+// 본매 상태(지금 연속 길이, 직전 줄 길이, 그 앞 줄 길이)별로 다음 결과(이어짐/끊김/무)를 센다
+function scanShapes(seq, add){
+  const runs=[]; let side=null;
+  for(let i=0;i<seq.length;i++){
+    const ch=seq[i];
+    if(ch!=="T"){ if(ch===side) runs[runs.length-1]++; else { side=ch; runs.push(1); } }
+    if(side===null || i+1>=seq.length) continue;
+    const L=runs[runs.length-1], Lp=runs.length>1?runs[runs.length-2]:0, Lpp=runs.length>2?runs[runs.length-3]:0;
+    const nx=seq[i+1], rel = nx==="T" ? 2 : (nx===side ? 0 : 1);
+    add(shapeKeys(L,Lp,Lpp), rel);
   }
-  return {probs:{P:(1-pT)*shareP, B:(1-pT)*(1-shareP), T:pT}, parts, n};
 }
+function shapeCountsFor(sets){
+  const tag=sets.length?sets[sets.length-1]:null;
+  if(shapeCache.map && shapeCache.n===sets.length && shapeCache.tag===tag) return shapeCache.map;
+  const map=[new Map(),new Map(),new Map()];
+  for(const q of sets) scanShapes(q,(keys,rel)=>{ for(let j=0;j<3;j++){ let a=map[j].get(keys[j]); if(!a){ a=[0,0,0]; map[j].set(keys[j],a); } a[rel]++; } });
+  shapeCache={n:sets.length, tag, map}; return map;
+}
+function predictBayes(cur, sets, kappa=60){
+  // 관점 A (6매): 직전 k판이 지금과 같았던 경우 다음에 나온 결과 — 이론값에서 시작해 단계별 보정
+  const stepsA=[]; let pA={...THEORY};
+  for(let k=1;k<=BAYES_K && k<=cur.length;k++){
+    const pat=cur.slice(-k), c={B:0,P:0,T:0}; let n=0;
+    const scan=(q)=>{ let i=q.indexOf(pat); while(i!==-1){ if(i+k<q.length){ c[q[i+k]]++; n++; } i=q.indexOf(pat,i+1); } };
+    for(const q of sets) scan(q);
+    scan(cur);    // 지금 세트의 앞부분도 자료(마지막 판 뒤는 아직 모름)
+    pA={B:(c.B+kappa*pA.B)/(n+kappa), P:(c.P+kappa*pA.P)/(n+kappa), T:(c.T+kappa*pA.T)/(n+kappa)};
+    stepsA.push({kind:"6매", label:`직전 ${k}판 ${pat}`, n, p:{...pA}});
+  }
+  // 관점 B (본매): 지금 연속 길이 / 직전 줄 길이 / 그 앞 줄 길이가 같았던 경우 이어짐·끊김 — 역시 이론값에서 시작
+  const stepsB=[]; let pB=null;
+  const road=bigRoad(cur);
+  if(road.side){
+    const side=road.side, other=side==="P"?"B":"P", runs=road.runs;
+    const L=runs[runs.length-1], Lp=runs.length>1?runs[runs.length-2]:0, Lpp=runs.length>2?runs[runs.length-3]:0;
+    const keys=shapeKeys(L,Lp,Lpp), glob=shapeCountsFor(sets), mine=[new Map(),new Map(),new Map()];
+    scanShapes(cur,(ks,rel)=>{ for(let j=0;j<3;j++){ let a=mine[j].get(ks[j]); if(!a){ a=[0,0,0]; mine[j].set(ks[j],a); } a[rel]++; } });
+    let q=[THEORY[side], THEORY[other], THEORY.T];   // 이어짐 / 끊김 / 무
+    const names=[`연속 ${Math.min(L,5)}${L>5?"+":""}`, `직전 줄 ${Lp?Math.min(Lp,4)+(Lp>4?"+":""):"없음"}`, `그 앞 줄 ${Lpp?Math.min(Lpp,4)+(Lpp>4?"+":""):"없음"}`];
+    for(let j=0;j<3;j++){
+      const g=glob[j].get(keys[j])||[0,0,0], m=mine[j].get(keys[j])||[0,0,0], c=[g[0]+m[0],g[1]+m[1],g[2]+m[2]], n=c[0]+c[1]+c[2];
+      q=[(c[0]+kappa*q[0])/(n+kappa), (c[1]+kappa*q[1])/(n+kappa), (c[2]+kappa*q[2])/(n+kappa)];
+      pB={P:side==="P"?q[0]:q[1], B:side==="B"?q[0]:q[1], T:q[2]};
+      stepsB.push({kind:"본매", label:`${NAMES_KR[side]} ${names.slice(0,j+1).join(" · ")}`, n, p:{...pB}});
+    }
+  }
+  // 두 관점의 기하평균(합이 1이 되게 정규화): 한쪽에 신호가 없어도 다른 쪽 신호가 희석되지 않고, 우연한 흔들림은 줄어든다
+  let probs=pA;
+  if(pB){ const o={}; let z=0; for(const k of "PBT"){ o[k]=Math.sqrt(pA[k]*pB[k]); z+=o[k]; } for(const k of "PBT") o[k]/=z; probs=o; }
+  const lastN=(arr)=>{ const r=[...arr].reverse().find(x=>x.n>0); return r?r.n:0; };
+  const nEff=kappa+Math.max(lastN(stepsA), lastN(stepsB));
+  return {probs, pA, pB, stepsA, stepsB, steps:[...stepsA,...stepsB], kappa, nEff, road};
+}
+const NAMES_KR={P:"플레이어",B:"뱅커",T:"무"};
+
 /* --- 본매(큰길): 같은 결과가 이어지면 아래로(6칸 넘으면 오른쪽 꼬리), 바뀌면 다음 줄. 무는 직전 칸에 표시 --- */
 function bigRoad(seq){
   const used=new Set(), cells=[]; let prev=null, col=0, row=0, head=0, runLen=0; const runs=[];
@@ -660,6 +708,7 @@ function loadCfg(){
     if(c.region) region=c.region;
     if(c.soundOn===false) soundOn=false;
     for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
+    if(!$("insetStrength").value) $("insetStrength").value="60";
     JSON.parse(localStorage.getItem(setsKey)||"[]").forEach(x=>tracker.addSet(x));
   }catch(e){}
 }
@@ -878,9 +927,9 @@ function updateGuide(){
 const pct=v=>(v*100).toFixed(1)+"%";
 /* --- 예측 채점: 화면에 나온 확률의 높은 쪽(P/B)을 예측으로 보고 실제 결과와 비교 --- */
 const scoreKey="bac_score_v1";
-function emptyScore(){ return {match:{hit:0,miss:0,tie:0}, pattern:{hit:0,miss:0,tie:0}, inset:{hit:0,miss:0,tie:0}, theory:{hit:0,miss:0,tie:0}}; }
+function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z()}; }
 let score=emptyScore(), pending=null, marks=[];
-function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ o.inset=o.inset||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
+function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
 function saveScore(){ try{ localStorage.setItem(scoreKey, JSON.stringify(score)); }catch(e){} }
 function sumScore(...ks){ const t={hit:0,miss:0,tie:0}; for(const k of ks){ t.hit+=score[k].hit; t.miss+=score[k].miss; t.tie+=score[k].tie; } return t; }
 function rateInfo(t){
@@ -899,11 +948,11 @@ function scoreLine(label,t){
 function renderScore(){
   const el=$("score"); if(!el) return;
   el.innerHTML=`<div class="hd"><b>예측 채점</b><span class="muted tiny">무작위 기대 약 50%</span></div>`+
-    scoreLine("과거 데이터 기준", sumScore("match","pattern"))+scoreLine("이 세트 흐름 기준", sumScore("inset"))+scoreLine("기본값(이론) 기준", sumScore("theory"));
+    scoreLine("종합 · 과거 데이터 포함", sumScore("bayes"))+scoreLine("종합 · 이 세트만", sumScore("solo"))+scoreLine("앞부분 일치 세트", sumScore("match","pattern"))+scoreLine("기본값(이론)", sumScore("theory"));
 }
 function renderScoreTable(){
   const el=$("scoreTable"); if(!el) return;
-  const rows=[["일치 세트 기준 (앞부분이 같은 과거 세트)",sumScore("match")],["직전 패턴 기준 (직전 k판이 같았던 경우)",sumScore("pattern")],["과거 데이터 기준 합계",sumScore("match","pattern")],["이 세트 흐름 기준 (과거 데이터 없이)",sumScore("inset")],["기본값(이론) 기준 — 항상 뱅커",sumScore("theory")]];
+  const rows=[["종합(6매+본매 베이즈 보정) · 과거 30세트 이상 포함",sumScore("bayes")],["종합(6매+본매 베이즈 보정) · 이 세트만/과거 30세트 미만",sumScore("solo")],["앞부분이 같은 과거 세트 (이전 방식)",sumScore("match")],["직전 패턴 (이전 방식)",sumScore("pattern")],["이전 휴리스틱(이 세트 흐름, 폐기)",sumScore("inset")],["기본값(이론) — 항상 뱅커",sumScore("theory")]];
   let h='<table><thead><tr><th>기준</th><th>맞춤</th><th>틀림</th><th>무</th><th>적중률</th><th>판정</th></tr></thead><tbody>';
   for(const [l,t] of rows){ const r=rateInfo(t); h+=`<tr><td>${l}</td><td>${t.hit}</td><td>${t.miss}</td><td>${t.tie}</td><td>${r.text}</td><td>${r.tag}</td></tr>`; }
   el.innerHTML=h+"</tbody></table>";
@@ -930,7 +979,7 @@ function renderPlate(cur){
     if(i<cur.length){
       d.className="cell "+cur[i]+(i===cur.length-1?" last":""); d.textContent=cur[i]; d.title=`${i+1}판 ${NAMES[cur[i]]}`;
       const m=marks[i];
-      if(m){ const k=document.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":m.basis==="inset"?" · 이 세트 흐름 기준":""); d.append(k); }
+      if(m){ const k=document.createElement("i"); k.className="mk "+m.o+(m.basis==="theory"?" th":""); k.textContent=m.o==="hit"?"✓":m.o==="miss"?"✗":"="; k.title=(m.o==="hit"?"예측 적중":m.o==="miss"?"예측 빗나감":"무(타이)")+(m.basis==="theory"?" · 기본값 기준":m.basis==="solo"?" · 종합(이 세트만)":m.basis==="bayes"?" · 종합(과거 데이터 포함)":""); d.append(k); }
     }else if(i===cur.length){ d.className="cell next"; d.textContent="?"; d.title=`${i+1}판째(다음 판 자리)`; }
     else d.className="cell";
     frag.append(d);
@@ -949,13 +998,14 @@ function render(){
   $("curCount").textContent=cur.length+"판";
   const minN=Number($("minN").value)||30, start=Number($("startAt").value)||6;
   const fixed=$("matchMode").value==="fixed", length=fixed?Number($("matchLen").value)||6:null;
-  const mode=$("predMode").value, alpha=Number($("insetStrength").value)||30;
+  const mode=$("predMode").value, kappa=Number($("insetStrength").value)||60;
   const pr=predictPrefix(cur, sets, {length, minN, start});
   const heroEl=$("hero");
   $("heroNo").textContent = cur.length ? `다음 판 확률 (${cur.length+1}판째)` : "다음 판 확률";
   const setLead=(who)=>{ for(const k of ["P","B","T"]){ $("big"+k).classList.toggle("lead", k===who); $("big"+k).classList.toggle("dim", !who); $("bd"+k).hidden = k!==who; } };
   const note=(kind,text)=>{ const n=$("heroNote"); n.className="heroNote "+kind; n.textContent=text; };
   renderRoad(cur);
+  $("whyBody").textContent="";
   if(pr.observing){
     $("modeInfo").textContent="";
     $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
@@ -964,16 +1014,19 @@ function render(){
     note("info", cur.length ? `${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)` : "게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
     $("verdict").textContent="";
   }else{
-    let basisKey="theory", basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs={...THEORY}, v=pr.verdict, counts=null, n=0, ip=null;
-    if(mode!=="inset"){   // 과거 데이터: 앞부분이 같은 세트 → 직전 8~3판이 같았던 경우 순
+    let basisKey="theory", basis=`앞 ${pr.L}판이 같은 세트 ${pr.matched}개 기준`, probs={...THEORY}, v=pr.verdict, counts=null, n=0, bz=null;
+    if(mode==="past"){   // 이전 방식: 앞부분이 같은 과거 세트 → 직전 8~3판이 같았던 경우
       if(pr.verdict.ok){ basisKey="match"; probs=pr.probs; counts=pr.counts; n=pr.matched; }
       else for(let k=8;k>=3;k--){
         const r=predictSliding(cur, sets, k, minN);
         if(r && r.verdict.ok){ basisKey="pattern"; basis=`직전 ${k}판(${r.pat})이 같았던 경우 ${r.n}건 기준`; probs=r.probs; v=r.verdict; counts=r.counts; n=r.n; break; }
       }
-    }
-    if(basisKey==="theory" && mode!=="past"){   // 과거 데이터가 부족하면 이 세트 안의 흐름으로 계산
-      ip=predictInset(cur, alpha, Math.max(2, alpha/5)); basisKey="inset"; basis=`이 세트 ${cur.length}판의 흐름 기준 (과거 데이터 없이 계산)`; probs=ip.probs; v={ok:true,txt:""}; n=cur.length;
+    }else{               // 자동 / 이 세트만: 단계별 베이즈 보정
+      const usePast = mode==="auto";
+      bz=predictBayes(cur, usePast?sets:[], kappa);
+      basisKey = (usePast && sets.length>=30) ? "bayes" : "solo";
+      probs=bz.probs; v={ok:true,txt:""}; n=bz.nEff;
+      basis = usePast && sets.length ? `과거 ${sets.length}세트 + 이 세트 ${cur.length}판을 6매·본매 기준으로 종합` : `이 세트 ${cur.length}판만으로 6매·본매 기준 계산`;
     }
     $("modeInfo").textContent=basis;
     $("pcP").textContent=pct(probs.P); $("pcB").textContent=pct(probs.B); $("pcT").textContent=pct(probs.T);
@@ -987,17 +1040,23 @@ function render(){
     }else{
       const lead=["P","B","T"].reduce((a,k)=>probs[k]>probs[a]?k:a,"B"); setLead(lead);
       const diff=Math.abs(probs.P-probs.B)*100;
-      if(basisKey==="inset"){
-        const st=ip.parts.streak, stTxt = st ? ` 본매: ${NAMES[st.side]} ${st.len}연속(이 세트에서 같은 길이 뒤 이어짐 ${st.cont}번 · 끊김 ${st.opp}번).` : "";
-        const why = diff<3 ? "차이가 작아 우연 수준이에요." : "차이가 커 보여도 판 수가 적어 우연에 크게 흔들리는 값이에요.";
-        note("info", `${NAMES[lead]}(${lead})가 가장 높게 계산됐어요(P·B 차이 ${diff.toFixed(1)}%p). 이 세트 안의 흐름만 반영한 참고 값이라 ${why}${stTxt}`);
+      if(bz){
+        const pl=probs[lead], err=196*Math.sqrt(pl*(1-pl)/Math.max(1,n));
+        const road=bz.road, rd = road.side ? ` 본매: ${NAMES[road.side]} ${road.len}연속.` : "";
+        note("info", `${NAMES[lead]}(${lead})가 가장 높게 계산됐어요 (P·B 차이 ${diff.toFixed(1)}%p, 오차범위 약 ±${err.toFixed(1)}%p). 이론값에서 시작해 데이터가 말하는 만큼만 보정한 값이라, 차이가 작으면 우연 수준입니다.${rd}`);
+        // 계산 근거 표
+        let h=`<div class="muted" style="margin:4px 0">두 관점(6매, 본매)을 각각 이론 확률(P ${pct(THEORY.P)} · B ${pct(THEORY.B)} · T ${pct(THEORY.T)})에서 시작해 계산한 뒤 <b>기하평균</b>(√(6매 확률×본매 확률), 합이 1이 되게 정규화)으로 합칩니다. 각 줄의 계산: <b>새 확률 = (조건에서 나온 횟수 + κ×이전 확률) ÷ (표본 수 + κ)</b>, κ=${bz.kappa}. 표본이 적으면 거의 움직이지 않습니다.</div>`+
+          `<table><thead><tr><th>단계</th><th>조건</th><th>표본</th><th>P</th><th>B</th><th>T</th></tr></thead><tbody>`;
+        for(const st of bz.steps){ h+=`<tr${st.n? "":' class="muted"'}><td>${st.kind}</td><td>${st.label}</td><td>${st.n}</td><td>${pct(st.p.P)}</td><td>${pct(st.p.B)}</td><td>${pct(st.p.T)}</td></tr>`; }
+        h+=`<tr style="font-weight:700"><td>종합</td><td>${bz.pB?"6매 × 본매 기하평균":"6매만 (본매 아직 없음)"}</td><td>≈${bz.nEff-bz.kappa}</td><td>${pct(bz.probs.P)}</td><td>${pct(bz.probs.B)}</td><td>${pct(bz.probs.T)}</td></tr>`;
+        $("whyBody").innerHTML=h+`</tbody></table><div class="muted" style="margin-top:4px">본매 줄의 표본은 "그 모양 뒤에 이어짐/끊김/무"를 센 횟수입니다. 과거 ${sets.length}세트 ${mode==="auto"?"와 이 세트의 앞부분":"없이 이 세트의 앞부분"}만 자료로 씁니다.</div>`;
       }else{
         const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z);
         if(pv>=0.05) note("info", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐지만, 우연으로도 충분히 나오는 차이예요. (근거 ${n}건)`);
         else note("ok", `${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요. (근거 ${n}건, p=${pv<0.001?"<0.001":pv.toFixed(3)}) 패턴 수가 많아 우연일 수 있으니 검증 전에는 참고만 하세요.`);
       }
     }
-    $("verdict").textContent = basisKey==="inset" ? `이 세트 ${cur.length}판: P ${ip.parts.cnt.P} · B ${ip.parts.cnt.B} · T ${ip.parts.cnt.T}` : (counts ? `그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}` : "");
+    $("verdict").textContent = bz ? `이 세트 ${cur.length}판: P ${(cur.match(/P/g)||[]).length} · B ${(cur.match(/B/g)||[]).length} · T ${(cur.match(/T/g)||[]).length}` : (counts ? `그때 다음 판: B ${counts.B} · P ${counts.P} · T ${counts.T}` : "");
   }
   renderScore();
   if(cur.length!==lastHeroLen){ lastHeroLen=cur.length; if(cur.length){ heroEl.classList.remove("flash"); void heroEl.offsetWidth; heroEl.classList.add("flash"); } }
@@ -1231,7 +1290,7 @@ render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictInset, bigRoad, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
