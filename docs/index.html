@@ -723,15 +723,37 @@ function octant(dx,dy){
 function periodLattice(mask,w,h){
   const colS=new Float64Array(w), rowS=new Float64Array(h);
   for(let y=0;y<h;y++){ const o=y*w; for(let x=0;x<w;x++) if(mask[o+x]){ colS[x]++; rowS[y]++; } }
+  // 원본 분포와 이진화한 분포 두 가지로 격자를 구해, 칸 안이 '구슬 하나 크기로 차 있는' 칸이 더 많은 쪽을 고른다
+  const cands=[build(false), build(true)].filter(Boolean);
+  if(!cands.length) return null;
+  let best=null, bs=-1e9, tot=0; for(let i=0;i<mask.length;i++) if(mask[i]) tot++;
+  for(const c of cands){
+    let good=0, bad=0; const half=Math.floor(Math.min(c.px,c.py)/2);
+    for(let r=0;r<ROWS;r++) for(let cx=c.x0;cx<w-half+1;cx+=c.px){
+      const cy=c.y0+r*c.py, ya=Math.max(0,Math.round(cy-half)), yb=Math.min(h,Math.round(cy+half)), xa=Math.max(0,Math.round(cx-half)), xb=Math.min(w,Math.round(cx+half));
+      if(yb-ya<2*half-1||xb-xa<2*half-1) continue;
+      let n=0; for(let y=ya;y<yb;y++) for(let x=xa;x<xb;x++) if(mask[y*w+x]) n++;
+      const f=n/((yb-ya)*(xb-xa)); if(f>=0.4&&f<=0.92) good+=n; else if(f>0.08&&f<0.4) bad+=n;
+    }
+    const sc=(good-bad)/Math.max(1,tot); if(sc>bs){ bs=sc; best=c; }
+  }
+  return best;
+  function build(binary){
   const axis=(sig,minP,maxP)=>{
     const n=sig.length; if(maxP>n/2) maxP=Math.floor(n/2); if(maxP<=minP) return null;
+    if(binary){ let mx0=0; for(const v of sig) if(v>mx0) mx0=v; if(mx0<=0) return null; sig=Array.from(sig,v=>v>0.3*mx0?1:0); }   // 구슬 안 글자 때문에 생기는 작은 요철을 없애고 '구슬 있음/없음'만 본다
     let mean=0; for(const v of sig) mean+=v; mean/=n; const a=Array.from(sig,v=>v-mean);
     let r0=0; for(const v of a) r0+=v*v; if(r0<=0) return null;
     const r=[]; let best=-1;
     for(let k=minP;k<=maxP;k++){ let t=0; for(let i=0;i+k<n;i++) t+=a[i]*a[i+k]; t/=r0; r[k]=t; if(t>best) best=t; }
     if(best<0.25) return null;
-    let k0=minP; for(let k=minP+1;k<maxP;k++){ if(r[k]>=0.8*best && r[k]>=r[k-1] && r[k]>=r[k+1]){ k0=k; break; } }
-    if(r[k0]===undefined||r[k0]<0.8*best){ k0=minP; for(let k=minP;k<=maxP;k++) if(r[k]===best){ k0=k; break; } }
+    // 골짜기를 지난 뒤 나타나는 뚜렷한 첫 봉우리를 주기로 본다(구슬 폭이 넓어 작은 간격에서도 완만하게 높은 점을 건너뜀)
+    let k0=-1, runMin=r[minP];
+    for(let k=minP+1;k<maxP;k++){
+      if(r[k]<runMin) runMin=r[k];
+      if(r[k]>=0.6*best && r[k]>=r[k-1] && r[k]>=r[k+1] && r[k]-runMin>=0.15*best){ k0=k; break; }
+    }
+    if(k0<0){ k0=minP; for(let k=minP;k<=maxP;k++) if(r[k]===best){ k0=k; break; } }
     // 정수 주기 주변에서 빗살 합이 가장 큰 간격·위상을 찾는다
     let bp=k0, bo=0, bs=-1;
     for(let pf=k0-1; pf<=k0+1; pf+=0.25){
@@ -765,6 +787,7 @@ function periodLattice(mask,w,h){
     X0+=median(dxs); Y0+=median(dys);
   }
   return {x0:X0, y0:Y0, px, py};
+  }
 }
 const median=a=>{ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
 /* 결과표 인식 v2
@@ -772,6 +795,7 @@ const median=a=>{ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), m=s.l
  * - 한 번 확인된 표의 격자(opts.lock)를 계속 쓰므로 주변의 다른 색 요소가 격자 계산을 망가뜨리지 못함
  * - res.valid: 이 화면이 "진짜 결과표"로 보이는지(빈 칸이 표 배경처럼 균일한지, 칸이 격자에 맞는지).
  *   다른 영상·검은 화면 등은 valid=false 로 판정 → 호출하는 쪽은 대기 상태로 둔다. */
+const VMIN=130;   // 구슬 색은 밝다(V≥~200). 어두운 붉은 벽·배경(V≈80~100)이 B로 잡히지 않게 한다
 function recognize(imgData, opts={}){
   const {width:w, height:h, data}=imgData, N=w*h;
   const lock=(opts.lock && opts.lock.w===w && opts.lock.h===h) ? opts.lock : null;
@@ -779,7 +803,7 @@ function recognize(imgData, opts={}){
   for(let i=0,j=0;i<N;i++,j+=4){
     const r=data[j], g=data[j+1], b=data[j+2];
     const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
-    if(mx<=60 || d===0) continue;
+    if(mx<=VMIN || d===0) continue;
     const s=d/mx*255; if(s<=60) continue;
     let hue; if(mx===r) hue=60*(((g-b)/d+6)%6); else if(mx===g) hue=60*((b-r)/d+2); else hue=60*((r-g)/d+4);
     const hh=hue/2;
@@ -807,7 +831,12 @@ function recognize(imgData, opts={}){
       if(area >= 0.0003*N/6) blobs.push({x:sx/area,y:sy/area,a:area,w:mxx-mnx+1,h:mxy-mny+1});
     }
     const circ=blobs.filter(b=>{ const r=b.w/b.h; return r>=0.55&&r<=1.8; });   // 가는 막대·선은 제외
-    if(!circ.length){ res.warnings.push("원 모양을 찾지 못했습니다(결과표가 아니거나 박스 위치를 확인하세요)."); res.stats={blobs:blobs.length,nAcc:0}; return res; }
+    if(!circ.length){
+      // 구슬이 맞닿아 세로로 길게 합쳐진 덩어리뿐이면(초반 몇 칸) 주기로 격자를 구해 본다
+      const q=periodLattice(any,w,h);
+      if(!q){ res.warnings.push("원 모양을 찾지 못했습니다(결과표가 아니거나 박스 위치를 확인하세요)."); res.stats={blobs:blobs.length,nAcc:0}; return res; }
+      x0=q.x0; y0=q.y0; px=q.px; py=q.py; byPeriod=true; single=Math.PI/4*(0.8*q.py)**2;
+    } else {
     single=dominantArea(circ.map(b=>b.a));
     let clean=circ.filter(b=>b.a>=0.6*single && b.a<=1.6*single); if(!clean.length) clean=circ;
     const diam=Math.sqrt(single/Math.PI)*2;
@@ -821,6 +850,7 @@ function recognize(imgData, opts={}){
       x0=pp.x0; y0=pp.y0; px=pp.px; py=pp.py; byPeriod=true;
       single=Math.max(single>0?Math.min(single, Math.PI/4*(0.8*pp.py)**2) : 0, 1);
     }
+    }
   }
   const cMin=byPeriod?0:-Math.max(0, Math.floor((x0-0.2*px)/px)), rMin=byPeriod?0:-Math.max(0, Math.floor((y0-0.2*py)/py));
   const ncols=Math.ceil((w-x0)/px)+1, rEnd=rMin<0 ? rMin+ROWS : ROWS, minCnt=0.25*single;
@@ -832,13 +862,13 @@ function recognize(imgData, opts={}){
       const ya=Math.max(0,Math.floor(cy-0.5*py)), yb=Math.min(h,Math.floor(cy+0.5*py));
       if(xb<=xa||yb<=ya) continue;
       const cnt=[0,0,0], sec=[new Int32Array(8),new Int32Array(8),new Int32Array(8)];
-      let sr=0,sg=0,sb=0,sl=0,sl2=0,sn=0, ccx=0,ccy=0,ccn=0, fr=0,fg=0,fb=0,fn=0;
+      let sr=0,sg=0,sb=0,sl=0,sl2=0,sn=0, ccx=0,ccy=0,ccn=0; const fs=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];
       for(let y=ya;y<yb;y++){
         const o=y*w;
         for(let x=xa;x<xb;x++){
           const q=o+x;
           const hi = mB[q]?0 : mP[q]?1 : mT[q]?2 : -1;
-          if(hi>=0){ cnt[hi]++; sec[hi][octant(x-cx,y-cy)]++; ccx+=x; ccy+=y; ccn++; if(((x+y)&1)===0){ const j=q*4; fr+=data[j]; fg+=data[j+1]; fb+=data[j+2]; fn++; } }
+          if(hi>=0){ cnt[hi]++; sec[hi][octant(x-cx,y-cy)]++; ccx+=x; ccy+=y; ccn++; if(((x+y)&1)===0){ const j=q*4, f=fs[hi]; f[0]+=data[j]; f[1]+=data[j+1]; f[2]+=data[j+2]; f[3]++; } }
           else if(((x+y)&1)===0){ const j=q*4, R=data[j], G=data[j+1], Bc=data[j+2], L=0.3*R+0.59*G+0.11*Bc; sr+=R; sg+=G; sb+=Bc; sl+=L; sl2+=L*L; sn++; }
         }
       }
@@ -846,7 +876,7 @@ function recognize(imgData, opts={}){
       const minSec=Math.max(3,0.012*single); let k=0; for(let i=0;i<8;i++) if(sec[hi][i]>=minSec) k++;
       const clipped = xa<=0 || ya<=0 || xb>=w || yb>=h;
       const mean=sn?[sr/sn,sg/sn,sb/sn]:[0,0,0], sd=sn?Math.sqrt(Math.max(0,sl2/sn-(sl/sn)*(sl/sn))):0;
-      wins.push({c:c-cMin, r:r-rMin, cx, cy, hi, cnt:c0, k, clipped, mean, sd, fill:fn?[fr/fn,fg/fn,fb/fn]:[0,0,0], ox:ccn?ccx/ccn:cx, oy:ccn?ccy/ccn:cy});
+      wins.push({c:c-cMin, r:r-rMin, cx, cy, hi, cnt:c0, k, clipped, mean, sd, fill:fs[hi][3]?[fs[hi][0]/fs[hi][3],fs[hi][1]/fs[hi][3],fs[hi][2]/fs[hi][3]]:[0,0,0], ox:ccn?ccx/ccn:cx, oy:ccn?ccy/ccn:cy});
     }
   }
   const cand=wins.filter(wd=>wd.cnt>=minCnt && wd.k>=(wd.clipped?3:6));
@@ -1954,7 +1984,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={periodLattice, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
