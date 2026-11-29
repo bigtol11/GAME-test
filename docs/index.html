@@ -236,6 +236,7 @@
     <section>
       <div class="card">
         <h2>게임 화면과 결과표 위치</h2>
+        <div class="field" style="margin:6px 0 10px"><div>테이블 이름<small>지금 보고 있는 테이블의 이름(예: 코리안 스피드 바카라 A)을 적어 두면, 저장되는 세트마다 <b>테이블·시각</b>이 함께 기록됩니다. 같은 게임을 두 사람이 기록한 것과 사이트가 세트를 재사용한 것을 구분하는 데 꼭 필요합니다. 테이블을 옮기면 바꿔 주세요.</small></div><input id="tableName" type="text" maxlength="60" placeholder="예: 코리안 스피드 바카라 A" style="min-width:220px"></div>
         <div id="stage">
           <canvas id="view" width="960" height="540"></canvas>
           <div id="box" tabindex="0" role="group" aria-label="결과표 인식 구간. 방향키로 이동, Shift+방향키로 10픽셀씩 이동, Ctrl+방향키로 크기 조절">
@@ -1040,7 +1041,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName"];
 let soundOn=true;
 function loadCfg(){
   try{
@@ -1059,12 +1060,56 @@ function loadCfg(){
 function saveCfg(){
   try{ const c={region, soundOn, ver:5}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
+/* --- 세트 기록 정보(시각·테이블): 같은 게임을 두 번 기록한 것과 사이트의 세트 재사용을 구분하기 위함 ---
+ * setMeta[세트] = {s:처음 본 시각(ms), e:저장 시각(ms), t:테이블 이름, j:처음 봤을 때 이미 진행된 판 수, x:[다른 시각에 같은 세트가 다시 나타난 기록들]} */
+const metaKey="bac_meta_v1"; let setMeta={}, sharedMeta={}, curMeta=null;
+const SAME_GAP=60*60*1000;   // 같은 테이블에서 이 시간 이내로 기록 구간이 겹치면 '같은 게임을 함께/이어서 기록'으로 본다
+function loadMeta(){ try{ setMeta=JSON.parse(localStorage.getItem(metaKey)||"{}")||{}; }catch(e){ setMeta={}; } }
+function saveMeta(){ try{ for(const k of Object.keys(setMeta)) if(!tracker.known.has(k)) delete setMeta[k]; localStorage.setItem(metaKey, JSON.stringify(setMeta)); }catch(e){} }
+const cleanName=v=>String(v||"").replace(/[,;|\r\n"]/g," ").replace(/\s+/g," ").trim().slice(0,60);
+function tableNameNow(){ const el=$("tableName"); return el?cleanName(el.value):""; }
+function nowMeta(){ if(!curMeta) curMeta={s:Date.now(), t:tableNameNow(), j:tracker.cur.length}; return {s:curMeta.s, e:Date.now(), t:curMeta.t||tableNameNow(), j:curMeta.j}; }
+// 두 기록이 같은 게임으로 보이는가: true / false / null(시각을 몰라 판단 불가)
+function sameGame(a,b){
+  if(a.t && b.t && a.t!==b.t) return false;
+  if(!a.s || !b.s) return null;
+  return a.s-SAME_GAP<=b.e && b.s<=a.e+SAME_GAP;
+}
+function recordSeen(seq, m){
+  if(!seq || !m) return;
+  let key=setMeta[seq]?seq:null;
+  if(!key) for(const k of Object.keys(setMeta)){ if(k.length>=40 && ((k.length>seq.length&&k.startsWith(seq))||(seq.length>k.length&&seq.startsWith(k)))){ key=k; break; } }
+  if(!key){ setMeta[seq]={s:m.s,e:m.e,t:m.t||"",j:m.j||0,x:[]}; return; }
+  const M=setMeta[key]; M.x=M.x||[];
+  const sg=sameGame(M,m);
+  if(sg===false){ if(!M.x.some(y=>y[0]===m.s)) M.x.push([m.s,m.e,m.t||"",m.j||0]); }
+  else{ if(m.s&&(!M.s||m.s<M.s)) M.s=m.s; if(m.e>(M.e||0)) M.e=m.e; if(!M.t&&m.t) M.t=m.t; if(m.j!=null) M.j=Math.min(M.j==null?m.j:M.j, m.j); }
+  if(key!==seq && seq.length>key.length){ setMeta[seq]=M; delete setMeta[key]; }
+}
+function metaOf(seq){
+  const a=setMeta[seq], b=sharedMeta[seq]; if(!a) return b||null; if(!b) return a;
+  const r={...a, x:[...(a.x||[])]};
+  if(sameGame(a,b)===false) r.x.push([b.s,b.e,b.t,b.j]);
+  for(const y of (b.x||[])) if(!r.x.some(z=>z[0]===y[0])) r.x.push(y);
+  return r;
+}
+const isoOf=ms=>ms?new Date(ms).toISOString():"";
+const msOf=v=>{ const t=Date.parse(String(v||"").trim()); return isNaN(t)?0:t; };
+function metaCols(M){ return M? [isoOf(M.s),isoOf(M.e),cleanName(M.t),(M.j==null?"":M.j),(M.x||[]).map(y=>`${isoOf(y[0])}|${isoOf(y[1])}|${cleanName(y[2])}|${y[3]??""}`).join(";")] : ["","","","",""]; }
+function metaFromCols(g){   // g: {start,end,table,joined,extra} 문자열들
+  const s=msOf(g.start), e=msOf(g.end)||s; if(!s&&!g.table) return null;
+  const x=String(g.extra||"").split(";").filter(Boolean).map(z=>{ const q=z.split("|"); return [msOf(q[0]),msOf(q[1])||msOf(q[0]),q[2]||"",Number(q[3])||0]; }).filter(y=>y[0]);
+  return {s,e,t:cleanName(g.table),j:g.joined===""||g.joined==null?0:Number(g.joined)||0,x};
+}
 /* --- 공용 데이터: 사이트(docs/data/shared_sets.csv)에 올려 둔 모두의 합친 세트. 내 데이터와 합쳐서(중복 제외) 예측·통계에 쓴다 --- */
 let sharedSets=[], sharedInfo={state:"loading", n:0, note:""}, mergedCache=null, mergedLen=-1;
 function parseSharedCsv(text){
   const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(l=>l.trim()); if(!lines.length) return [];
   const head=lines[0].split(",").map(x=>x.trim().toLowerCase()); let ci=head.indexOf("sequence"); const hasHead=ci>=0; if(!hasHead) ci=0;
-  const out=[]; for(const l of lines.slice(hasHead?1:0)){ const q=(l.split(",")[ci]||"").trim().toUpperCase(); if(q && /^[BPT]+$/.test(q)) out.push(q); }
+  const col=n=>head.indexOf(n);
+  const out=[]; sharedMeta={};
+  for(const l of lines.slice(hasHead?1:0)){ const c=l.split(","), q=(c[ci]||"").trim().toUpperCase(); if(q && /^[BPT]+$/.test(q)){ out.push(q);
+    if(hasHead){ const m=metaFromCols({start:c[col("start")],end:c[col("end")],table:c[col("table")],joined:c[col("joined")],extra:c[col("extra")]}); if(m) sharedMeta[q]=m; } } }
   return out;
 }
 async function loadShared(){
@@ -1096,7 +1141,7 @@ function allSets(){
   return mergedCache = useS && sharedSets.length ? mergeUnique([tracker.sets, sharedSets]) : mergeUnique([tracker.sets]);
 }
 const incKey="bac_incomplete_v1";
-function saveSets(){ mergedCache=null; try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
+function saveSets(){ mergedCache=null; try{ saveMeta(); }catch(e){} try{ localStorage.setItem(setsKey, JSON.stringify(tracker.sets)); localStorage.setItem(incKey, JSON.stringify([...tracker.incomplete])); }catch(e){} }
 function lastBackup(){ try{ return Number(localStorage.getItem(backupKey)||0); }catch(e){ return 0; } }
 function markBackup(n){ try{ localStorage.setItem(backupKey, String(n)); }catch(e){} }
 
@@ -1274,6 +1319,9 @@ function applyReading(rec, live=false){
   const warnLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
+  for(const e of evs) if((e.type==="saved"||e.type==="duplicate") && e.seq) recordSeen(e.seq, nowMeta());   // 저장·중복 모두 '이 시각에 이 테이블에서 봤다'로 남김
+  if(evs.some(e=>e.type==="reset"||e.type==="newshoe")) curMeta=null;
+  if(tracker.cur.length>0 && !curMeta) curMeta={s:Date.now(), t:tableNameNow(), j:tracker.cur.length};
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
   for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; longWarned=false; replayState={mode:"none"}; replayAsk=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length>prevLen && evs.some(e=>e.type==="grow")) resolvePending();   // 한꺼번에 여러 칸 늘어도 첫 칸은 채점
@@ -1298,6 +1346,7 @@ function applyReading(rec, live=false){
   if(!checkpointDone && tracker.cur.length>=tracker.minLen && tracker.cur.length<=tracker.maxLen){
     checkpointDone=true;
     if($("autoCap").value==="on") captureBox(true);   // 자동 캡처: 세트마다 최소 판 수에 처음 도달할 때 한 번
+    recordSeen(tracker.cur, nowMeta());
     if(tracker.addSet(tracker.cur,false)){
       saveSets(); countDiscard("savedIncomplete");
       if(firstSeenLen>=tracker.minLen){ log(`이미 ${tracker.cur.length}판 진행된 테이블이라 바로 저장함(미완결 세트)`); toast(`이미 ${tracker.cur.length}판이 진행된 테이블이라 지금까지의 결과를 바로 저장했어요. 다른 테이블로 옮기셔도 돼요.`); }
@@ -1533,7 +1582,8 @@ async function captureBox(auto=false){
     const d=new Date(), z=v=>String(v).padStart(2,"0");
     const stamp=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
     const n=tracker.cur.length, minL=Number($("minLen").value)||55;
-    const name=`캡처_${stamp}_${tableOk&&n?n+"판":"표미확인"}.png`;
+    const tb=tableNameNow().replace(/[\\/:*?"<>|]/g,"").replace(/\s+/g,"-");
+    const name=`캡처_${stamp}_${tableOk&&n?n+"판":"표미확인"}${tb?"_"+tb:""}.png`;
     let where="다운로드 폴더";
     if(await capDirReady()){
       try{ const fh=await capDir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); where=capDir.name; }
@@ -1930,10 +1980,10 @@ $("btnUnmini").addEventListener("click", ()=>{ closeMini(); document.body.classL
 
 async function sha1hex(s){ const b=await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,12); }
 async function exportCsv(){
-  const lines=["set_id,n,sequence,source,complete"];
+  const lines=["set_id,n,sequence,source,complete,start,end,table,joined,extra"];
   const clean=v=>String(v||"").replace(/[,\r\n"]/g," ").trim();
   const who=clean($("collector").value)||"web", site=clean($("siteName").value), src=site?`${who}|${site}`:who;
-  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},${src},${tracker.incomplete.has(s)?0:1}`);
+  for(const s of tracker.sets) lines.push(`${await sha1hex(s)},${s.length},${s},${src},${tracker.incomplete.has(s)?0:1},${metaCols(setMeta[s]).join(",")}`);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
   a.download=`sets_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   markBackup(tracker.sets.length); log(`백업 저장: ${tracker.sets.length}세트`); toast(`${tracker.sets.length}세트를 백업 파일로 저장했어요`); render();
@@ -1946,15 +1996,19 @@ $("fileCsv").addEventListener("change", async e=>{
   let added=0, dup=0, bad=0;
   for(const f of files){
     const rows=(await f.text()).split(/\r?\n/).filter(Boolean); const head=rows.shift().split(",").map(h=>h.replace(/"/g,"").trim());
-    const idx=head.indexOf("sequence"), ci=head.indexOf("complete");
+    const idx=head.indexOf("sequence"), ci=head.indexOf("complete"), hc=n=>head.indexOf(n);
     for(const r of rows){ const cols=r.split(","), seq=(cols[idx]||"").replace(/"/g,"").trim().toUpperCase(), comp=ci<0 || (cols[ci]||"1").replace(/"/g,"").trim()!=="0";
-      if(idx>=0 && /^[BPT]+$/.test(seq)){ if(tracker.addSet(seq,comp)) added++; else dup++; } else bad++; }
+      if(idx>=0 && /^[BPT]+$/.test(seq)){
+        const m=metaFromCols({start:cols[hc("start")],end:cols[hc("end")],table:cols[hc("table")],joined:cols[hc("joined")],extra:cols[hc("extra")]});
+        if(m){ recordSeen(seq,{s:m.s,e:m.e,t:m.t,j:m.j}); for(const y of m.x) recordSeen(seq,{s:y[0],e:y[1],t:y[2],j:y[3]}); }
+        if(tracker.addSet(seq,comp)) added++; else dup++; } else bad++; }
   }
   saveSets(); markBackup(Math.max(lastBackup(), tracker.sets.length)); e.target.value="";
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
 $("useShared").addEventListener("change",()=>{ mergedCache=null; });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+$("tableName").addEventListener("change",()=>{ if(curMeta) curMeta.t=tableNameNow(); try{ renderCapDir(); }catch(e){} });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -1973,7 +2027,7 @@ window.addEventListener("pagehide", ()=>{
   const n=tracker.cur.length;
   if(n>0){
     const mn=Number($("minLen").value)||55;
-    if(n>=mn){ if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
+    if(n>=mn){ recordSeen(tracker.cur, nowMeta()); if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
     else countDiscard("aborted");
   }
   if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(tracker.cur.length, true);
@@ -2033,6 +2087,12 @@ function addRow(name, n, seq, statusHtml, extra){
   d.append(a,b,c,e); $("importRows").append(d); return d;
 }
 let importBusy=false;
+// 캡처 파일 이름(캡처_날짜_시간_N판[_테이블].png)에서 시각·테이블을 읽는다. 이름이 다르면 파일 수정 시각을 쓴다.
+function fileMeta(f){
+  const m=/캡처_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_(?:\d+판|표미확인)(?:_(.+?))?\.[A-Za-z]+$/.exec(f.name||"");
+  if(m){ const t=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime(); return {s:t,e:t,t:cleanName((m[7]||"").replace(/-/g," ")),j:0}; }
+  const t=f.lastModified||Date.now(); return {s:t,e:t,t:"",j:0};
+}
 async function importImages(fileList){
   if(importBusy) return; importBusy=true;
   const files=[...fileList].filter(f=>f.type.startsWith("image/"));
@@ -2053,9 +2113,10 @@ async function importImages(fileList){
         res.check++;
         const btn=document.createElement("button"); btn.className="small"; btn.textContent="그래도 추가"; btn.style.marginLeft="6px";
         const row=addRow(f.name,seq.length,seq,`<span class="tag warn">판 수 확인 필요</span>`,btn);
-        btn.onclick=()=>{ if(tracker.addSet(seq)){ saveSets(); btn.replaceWith(Object.assign(document.createElement("span"),{className:"tag ok",textContent:"추가함"})); render(); } else btn.replaceWith(Object.assign(document.createElement("span"),{className:"tag",textContent:"이미 있음"})); };
+        btn.onclick=()=>{ recordSeen(seq,fileMeta(f)); if(tracker.addSet(seq)){ saveSets(); btn.replaceWith(Object.assign(document.createElement("span"),{className:"tag ok",textContent:"추가함"})); render(); } else btn.replaceWith(Object.assign(document.createElement("span"),{className:"tag",textContent:"이미 있음"})); };
         continue;
       }
+      recordSeen(seq,fileMeta(f));
       if(tracker.addSet(seq)){ res.added++; addRow(f.name,seq.length,seq,'<span class="tag ok">추가</span>'); }
       else { res.dup++; addRow(f.name,seq.length,seq,'<span class="tag">이미 있음</span>'); }
     }catch(e){ res.fail++; addRow(f.name,0,"",'<span class="tag warn">열 수 없음</span>'); }
@@ -2157,23 +2218,39 @@ function buildReport(){
   out.tests.push({id:"runs", name:"③ 같은 쪽이 이어지는 길이가 무작위와 다른가 (런 검정)", p:pTwo(zr),
     detail:`세트별 연속 구간 수 합계 ${sR} (무작위 기대 ${sE.toFixed(1)}, z=${zr.toFixed(2)}; ${zr<0?"같은 쪽이 더 길게 이어지는 경향":"더 자주 바뀌는 경향"})`});
   // ④ 세트 재사용: 처음부터 같은 구간(앞부분 일치)
-  const Lm=Math.max(10,Number($("replayMin").value)||20), big=sets.filter(q=>q.length>=Lm), sorted=[...big].sort(); let links=0, best=[];
-  for(let i=0;i<sorted.length-1;i++){ let k=0; const A=sorted[i],B=sorted[i+1]; while(k<A.length&&k<B.length&&A[k]===B[k]) k++; if(k>=Lm){ links++; best.push([k,A.length,B.length,A.slice(k,k+1),B.slice(k,k+1)]); } }
+  const cls=(A,B)=>{ const a=metaOf(A), b=metaOf(B); if(!a||!b) return "unk"; const g=sameGame(a,b); return g===true?"same":g===false?"diff":"unk"; };
+  const clsTxt=(c)=>c==="same"?"같은 시각·테이블(같은 게임 이중 기록으로 보임)":c==="diff"?"서로 다른 시각/테이블":"시각 정보 없음";
+  const tag=(c)=>c==="same"?" → 이중 기록으로 제외":c==="diff"?" → 재사용 의심":" → 분류 불가(시각 정보 없음)";
+  const Lm=Math.max(10,Number($("replayMin").value)||20), big=sets.filter(q=>q.length>=Lm), sorted=[...big].sort(); let links=0, best=[]; const c1={same:0,diff:0,unk:0};
+  for(let i=0;i<sorted.length-1;i++){ let k=0; const A=sorted[i],B=sorted[i+1]; while(k<A.length&&k<B.length&&A[k]===B[k]) k++; if(k>=Lm){ const c=cls(A,B); c1[c]++; if(c!=="same") links++; best.push([k,A.length,B.length,A.slice(k,k+1),B.slice(k,k+1),c]); } }
   const pairsN=big.length*(big.length-1)/2, mu1=pairsN*Math.pow(Q,Lm);
-  best.sort((x,y)=>y[0]-x[0]);
+  best.sort((x,y)=>(x[5]==="same")-(y[5]==="same")||y[0]-x[0]);
   out.tests.push({id:"prefix", name:`④ 같은 세트를 처음부터 재사용한 흔적 (처음 ${Lm}판 이상 일치하는 세트 쌍)`, p:poissonTail(links,mu1),
-    detail:`관찰 ${links}쌍 / 우연히 기대되는 쌍 ${mu1<0.001?mu1.toExponential(1):mu1.toFixed(3)}쌍`});
-  for(const e of best.slice(0,5)) out.examples.push(`처음 ${e[0]}판 일치 (세트 길이 ${e[1]}판·${e[2]}판, 그다음 판: ${e[3]||"끝"} / ${e[4]||"끝"})`);
+    detail:`관찰 ${links}쌍 / 우연히 기대되는 쌍 ${mu1<0.001?mu1.toExponential(1):mu1.toFixed(3)}쌍 (일치한 쌍 ${c1.same+c1.diff+c1.unk}쌍 중 같은 게임 이중 기록으로 제외 ${c1.same}, 서로 다른 시각 ${c1.diff}, 시각 정보 없음 ${c1.unk})`});
+  for(const e of best.slice(0,5)) out.examples.push(`처음 ${e[0]}판 일치 (세트 길이 ${e[1]}판·${e[2]}판, 그다음 판: ${e[3]||"끝"} / ${e[4]||"끝"})${tag(e[5])}`);
   // ⑤ 중간 구간 재사용(어느 위치든 K판 이상 같은 구간)
   const K=30;
   if(sets.length<=60000){
-    const map=new Map(), pairs=new Set(); let M=0, M2=0, shown=0;
+    const map=new Map(), pairs=new Map(); let M=0, M2=0;
     sets.forEach((q,idx)=>{ const m=Math.max(0,q.length-K+1); M+=m; M2+=m*m;
-      for(let i=0;i<m;i++){ const key=q.substr(i,K), v=map.get(key); if(v===undefined) map.set(key,idx); else if(v!==idx){ const pk=v<idx?v+"_"+idx:idx+"_"+v; if(!pairs.has(pk)){ pairs.add(pk); if(shown<3){ shown++; out.examples.push(`중간 구간 ${K}판 이상 일치: 세트 ${v+1}번 ${"위치 "+(sets[v].indexOf(key)+1)} ↔ 세트 ${idx+1}번 위치 ${i+1}`); } } } } });
-    const mu2=(M*M-M2)/2*Math.pow(Q,K);
-    out.tests.push({id:"kmer", name:`⑤ 세트 중간 구간 재사용 흔적 (어느 위치든 ${K}판 이상 같은 구간이 있는 세트 쌍)`, p:poissonTail(pairs.size,mu2),
-      detail:`관찰 ${pairs.size}쌍 / 우연히 기대되는 쌍 ${mu2<0.001?mu2.toExponential(1):mu2.toFixed(3)}쌍`});
+      for(let i=0;i<m;i++){ const key=q.substr(i,K), v=map.get(key); if(v===undefined) map.set(key,idx); else if(v!==idx){ const pk=v<idx?v+"_"+idx:idx+"_"+v; if(!pairs.has(pk)) pairs.set(pk,[v,idx,sets[v].indexOf(key)+1,i+1]); } } });
+    const c2={same:0,diff:0,unk:0}, list=[]; for(const [v,idx,pv,pi] of pairs.values()){ const c=cls(sets[v],sets[idx]); c2[c]++; list.push([c,v,idx,pv,pi]); }
+    list.sort((x,y)=>(x[0]==="same")-(y[0]==="same"));
+    const obs5=c2.diff+c2.unk, mu2=(M*M-M2)/2*Math.pow(Q,K);
+    out.tests.push({id:"kmer", name:`⑤ 세트 중간 구간 재사용 흔적 (어느 위치든 ${K}판 이상 같은 구간이 있는 세트 쌍)`, p:poissonTail(obs5,mu2),
+      detail:`관찰 ${obs5}쌍 / 우연히 기대되는 쌍 ${mu2<0.001?mu2.toExponential(1):mu2.toFixed(3)}쌍 (일치한 쌍 ${pairs.size}쌍 중 같은 게임 이중 기록으로 제외 ${c2.same}, 서로 다른 시각 ${c2.diff}, 시각 정보 없음 ${c2.unk})`});
+    for(const [c,v,idx,pv,pi] of list.slice(0,3)) out.examples.push(`중간 구간 ${K}판 이상 일치: 세트 ${v+1}번 위치 ${pv} ↔ 세트 ${idx+1}번 위치 ${pi}${pv!==pi?` (어긋남 ${Math.abs(pv-pi)}칸${Math.abs(pv-pi)%6===0?" = 열 단위로 잘린 조각일 수 있음":""})`:""}${tag(c)}`);
   } else out.notes.push("세트가 6만 개를 넘어 ⑤ 중간 구간 재사용 검사는 생략했어요.");
+  // ⑦ 완전히 같은 세트가 서로 다른 시각/테이블에서 다시 나타났는가(기록에 시각·테이블이 있을 때만)
+  let withMeta=0, reuse=0; const ex7=[];
+  for(const q of sets){ const M=metaOf(q); if(M&&M.s) withMeta++; if(M&&M.x&&M.x.length){ reuse++; if(ex7.length<5){ const f=ms=>ms?new Date(ms).toLocaleString():"?"; ex7.push(`${q.length}판 세트: 처음 기록 ${M.t||"(테이블 미입력)"} ${f(M.s)} · 다시 나타남 ${M.x.map(y=>`${y[2]||"(테이블 미입력)"} ${f(y[0])}`).join(", ")}`); } } }
+  out.withMeta=withMeta;
+  if(withMeta>0){
+    const mu7=sets.length*(sets.length-1)/2*Math.pow(Q,55);
+    out.tests.push({id:"seen", name:"⑦ 완전히 같은 세트가 서로 다른 시각·테이블에서 다시 나타났는가", p:poissonTail(reuse,mu7),
+      detail:`관찰 ${reuse}세트 / 우연히 기대되는 수 ${mu7<0.001?mu7.toExponential(1):mu7.toFixed(3)} (시각·테이블이 기록된 세트 ${withMeta}/${sets.length})`});
+    for(const e of ex7) out.examples.push("동일 세트 재등장: "+e);
+  } else out.notes.push("시각·테이블이 기록된 세트가 아직 없어 ⑦(통째로 같은 세트가 다른 시각에 다시 나타났는지) 검사는 생략했어요. 테이블 이름을 입력하고 모으면 가능합니다.");
   // ⑥ 예측 채점(우연 수준인지)
   const t=sumScore("bayes","solo"), nn=t.hit+t.miss;
   if(nn>=30){ const z=(t.hit-nn/2)/Math.sqrt(nn/4); out.tests.push({id:"score", name:"⑥ 프로그램 예측이 우연(50%)보다 잘 맞는가 (예측 채점)", p:pTwo(z), detail:`맞춤 ${t.hit} · 틀림 ${t.miss} (적중률 ${(t.hit/nn*100).toFixed(1)}%, 무 ${t.tie}판 제외)`}); }
@@ -2198,7 +2275,7 @@ function reportText(R){
     : "결론: 현재 데이터로는 결과가 이론 확률·무작위와 구분되는 증거가 없습니다. 이것은 '패턴이 없다'는 증명이 아니라, 지금 표본 크기로는 검출되지 않았다는 뜻입니다.");
   if(R.mde!=null) L.push(`현재 표본(P·B ${(R.cnt.P+R.cnt.B).toLocaleString()}판)으로 검출할 수 있는 P·B 쏠림은 대략 ±${R.mde.toFixed(1)}%p 이상입니다. 그보다 작은 차이는 데이터가 더 필요합니다.`);
   for(const n of R.notes) L.push("참고: "+n);
-  L.push("주의: 완전히 같은 세트는 중복으로 하나만 남기므로 '통째로 똑같은 세트'는 ④에 잡히지 않습니다(같은 게임을 두 번 기록한 것과 구분할 수 없기 때문). 이를 검증하려면 기록에 시각·테이블 정보가 필요합니다.");
+  L.push("주의: 통째로 똑같은 세트는 하나만 남기고, 다른 시각·테이블에서 다시 나타난 기록은 ⑦에서 따로 셉니다(시각·테이블 정보가 기록된 세트만 해당). 같은 테이블에서 한 시간 이내로 겹치는 기록은 같은 게임의 이중 기록으로 보고 재사용에서 제외합니다.");
   return L.join("\n");
 }
 let lastReportText="";
@@ -2216,7 +2293,7 @@ function renderReport(){
         if(R.mde!=null) h+=`<div class="tiny muted" style="margin-top:6px">현재 표본으로 검출 가능한 P·B 쏠림: 대략 ±${R.mde.toFixed(1)}%p 이상 (그보다 작은 차이는 데이터가 더 필요)</div>`;
         if(R.examples.length) h+=`<div class="tiny" style="margin-top:8px"><b>재사용 의심 예시</b><br>${R.examples.map(x=>"· "+x).join("<br>")}</div>`;
         for(const n of R.notes) h+=`<div class="tiny muted" style="margin-top:6px">참고: ${n}</div>`;
-        h+=`<div class="tiny muted" style="margin-top:8px">주의: 완전히 같은 세트는 중복으로 하나만 남기므로 '통째로 똑같은 세트'는 ④에 잡히지 않습니다(같은 게임을 두 번 기록한 것과 구분할 수 없기 때문). 이를 검증하려면 기록에 시각·테이블 정보가 필요합니다. p값은 여러 검정을 함께 보는 것을 고려해 Holm 방식으로 보정했습니다.</div>`;
+        h+=`<div class="tiny muted" style="margin-top:8px">주의: 통째로 똑같은 세트는 하나만 남기고, 다른 시각·테이블에서 다시 나타난 기록은 ⑦에서 따로 셉니다(시각·테이블 정보가 기록된 세트만 해당). 같은 테이블에서 한 시간 이내로 겹치는 기록은 같은 게임의 이중 기록으로 보고 재사용에서 제외합니다. p값은 여러 검정을 함께 보는 것을 고려해 Holm 방식으로 보정했습니다.</div>`;
       }
       box.innerHTML=h; $("btnReportSave").disabled=false;
     }catch(e){ reportError(e); box.textContent="리포트를 만들지 못했어요."; }
@@ -2273,7 +2350,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={recordSeen, metaOf, fileMeta, setMeta:()=>setMeta, sharedMeta:()=>sharedMeta, buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
@@ -2284,7 +2361,7 @@ setInterval(()=>{   // 새 화면이 오래 안 오면 알린다(게임 창이 �
   const st = hasSource && !imgSrc && !paused && (performance.now()-lastFrameTs>6000);
   if(st!==stalled){ stalled=st; try{ render(); }catch(e){ reportError(e); } }
 }, 2000);
-loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); loadShared(); renderBox(); render(); renderLastSet();
+loadMeta(); loadCfg(); loadScore(); loadLog(); loadDiscard(); loadCapDir(); loadShared(); renderBox(); render(); renderLastSet();
 </script>
 </body>
 </html>

@@ -13,7 +13,70 @@ import csv
 import hashlib
 from bisect import bisect_right
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
+
+SAME_GAP_MS = 60 * 60 * 1000   # 같은 테이블에서 기록 구간이 이 시간 이내로 겹치면 같은 게임의 이중 기록으로 본다
+
+
+def _ms(v) -> int:
+    v = (v or "").strip()
+    if not v:
+        return 0
+    try:
+        return int(datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def _iso(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z") if ms else ""
+
+
+def _clean(v) -> str:
+    return " ".join(str(v or "").replace(",", " ").replace(";", " ").replace("|", " ").split())[:60]
+
+
+def same_game(a: dict, b: dict):
+    """두 기록이 같은 게임으로 보이는가: True / False / None(시각을 몰라 판단 불가)."""
+    if a["t"] and b["t"] and a["t"] != b["t"]:
+        return False
+    if not a["s"] or not b["s"]:
+        return None
+    return a["s"] - SAME_GAP_MS <= b["e"] and b["s"] <= a["e"] + SAME_GAP_MS
+
+
+def _sightings_from_row(row: dict) -> list[dict]:
+    s = _ms(row.get("start"))
+    e = _ms(row.get("end")) or s
+    out = []
+    if s or (row.get("table") or "").strip():
+        out.append({"s": s, "e": e, "t": _clean(row.get("table")), "j": int((row.get("joined") or 0) or 0)})
+    for z in (row.get("extra") or "").split(";"):
+        q = z.split("|")
+        if len(q) >= 2 and _ms(q[0]):
+            out.append({"s": _ms(q[0]), "e": _ms(q[1]) or _ms(q[0]), "t": _clean(q[2] if len(q) > 2 else ""),
+                        "j": int(q[3]) if len(q) > 3 and q[3].strip().isdigit() else 0})
+    return out
+
+
+def _cluster(sights: list[dict]) -> list[dict]:
+    """기록들을 '같은 게임' 단위로 묶는다. 시각을 모르는 기록은 첫 묶음에 합친다."""
+    known = sorted((x for x in sights if x["s"]), key=lambda x: x["s"])
+    groups: list[dict] = []
+    for x in known:
+        for g in groups:
+            if same_game(g, x) is True:
+                g["s"], g["e"] = min(g["s"], x["s"]), max(g["e"], x["e"])
+                g["t"] = g["t"] or x["t"]
+                g["j"] = min(g["j"], x["j"])
+                break
+        else:
+            groups.append(dict(x))
+    if not groups:
+        names = [x["t"] for x in sights if x["t"]]
+        return [{"s": 0, "e": 0, "t": names[0] if names else "", "j": 0}] if names else []
+    return groups
 
 
 def _read_rows(path: Path):
@@ -32,6 +95,7 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
         files += [f for f in found if f.resolve() != out_p.resolve()]
     seen: dict[str, str] = {}
     complete: dict[str, bool] = {}
+    sight: dict[str, list[dict]] = {}
     stats: Counter = Counter()
     by_source: Counter = Counter()
     dup_by_source: Counter = Counter()
@@ -48,6 +112,7 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
                 continue
             src = (row.get("source") or "").strip() or f.stem
             comp = (row.get("complete") or "1").strip() != "0"
+            sight.setdefault(seq, []).extend(_sightings_from_row(row))
             if seq in seen:
                 stats["duplicate"] += 1
                 dup_by_source[src] += 1
@@ -66,6 +131,7 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
             stats["superseded"] += 1
             by_source[seen[seq]] -= 1
             complete[ordered[i]] = complete[ordered[i]] or complete[seq]
+            sight.setdefault(ordered[i], []).extend(sight.pop(seq, []))
             del seen[seq]
             del complete[seq]
     # 더 긴 기록의 중간·끝부분과 정확히 같은(40판 이상) 기록은 같은 세트에서 앞쪽 열이 잘려 읽힌 조각이므로 제거
@@ -75,17 +141,25 @@ def merge(inputs: list[str], out: str, min_len: int = 1, max_len: int = 10**9, k
         for i in range(0, len(q) - K + 1):
             index.setdefault(q[i:i + K], []).append(q)
     for seq in [q for q in list(seen) if len(q) >= K]:
-        if any(o != seq and len(o) > len(seq) and seq in o for o in index.get(seq[:K], [])):
+        host = next((o for o in index.get(seq[:K], []) if o != seq and len(o) > len(seq) and seq in o), None)
+        if host is not None:
             stats["superseded"] += 1
             by_source[seen[seq]] -= 1
+            sight.setdefault(host, []).extend(sight.pop(seq, []))
             del seen[seq]
             del complete[seq]
     out_p.parent.mkdir(parents=True, exist_ok=True)
     with open(out_p, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["set_id", "n", "sequence", "source", "complete", "start", "end", "table", "joined", "extra"])
         for seq, src in seen.items():
-            w.writerow([hashlib.sha1(seq.encode()).hexdigest()[:12], len(seq), seq, src, 1 if complete[seq] else 0])
+            groups = _cluster(sight.get(seq, []))
+            if len(groups) > 1:
+                stats["multi_time_sets"] += 1      # 서로 다른 시각·테이블에서 같은 세트가 다시 나타남
+            main = groups[0] if groups else {"s": 0, "e": 0, "t": "", "j": ""}
+            extra = ";".join(f"{_iso(g['s'])}|{_iso(g['e'])}|{g['t']}|{g['j']}" for g in groups[1:])
+            w.writerow([hashlib.sha1(seq.encode()).hexdigest()[:12], len(seq), seq, src, 1 if complete[seq] else 0,
+                        _iso(main["s"]), _iso(main["e"]), main["t"], main["j"], extra])
     stats["unique"] = len(seen)
     stats["incomplete"] = sum(1 for v in complete.values() if not v)
     return {**stats, "by_source": dict(by_source), "duplicates_by_source": dict(dup_by_source)}

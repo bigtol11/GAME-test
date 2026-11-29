@@ -99,3 +99,49 @@ def test_merge_drops_fragment_missing_first_column(tmp_path):
     assert r["unique"] == 1 and r["superseded"] == 1
     with open(tmp_path / "o.csv", encoding="utf-8") as f:
         assert [x["sequence"] for x in csv.DictReader(f)] == [full]
+
+
+def _w(path, rows):
+    cols = ["set_id", "n", "sequence", "source", "complete", "start", "end", "table", "joined", "extra"]
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(cols)
+        for r in rows:
+            w.writerow([r.get(c, "") for c in cols])
+
+
+def test_merge_keeps_time_table_and_separates_same_game_from_reappearance(tmp_path):
+    full = gen_sets(1, seed=41)[0]
+    base = dict(sequence=full, n=len(full), source="A", complete=1, table="코리안 A")
+    # 같은 테이블·같은 시간대에 두 사람이 기록 → 같은 게임(이중 기록)
+    _w(tmp_path / "a.csv", [dict(base, start="2026-11-29T10:00:00.000Z", end="2026-11-29T10:40:00.000Z")])
+    _w(tmp_path / "b.csv", [dict(base, source="B", start="2026-11-29T10:05:00.000Z", end="2026-11-29T10:41:00.000Z")])
+    r = merge([str(tmp_path / "a.csv"), str(tmp_path / "b.csv")], str(tmp_path / "o.csv"))
+    assert r["unique"] == 1 and r.get("multi_time_sets", 0) == 0
+    with open(tmp_path / "o.csv", encoding="utf-8") as f:
+        row = list(csv.DictReader(f))[0]
+    assert row["table"] == "코리안 A" and row["start"].startswith("2026-11-29T10:00") and row["extra"] == ""
+    # 몇 시간 뒤 다른 시각에 똑같은 세트가 다시 나타남 → 재등장으로 기록
+    _w(tmp_path / "c.csv", [dict(base, source="C", start="2026-11-29T15:00:00.000Z", end="2026-11-29T15:40:00.000Z")])
+    r = merge([str(tmp_path / "a.csv"), str(tmp_path / "b.csv"), str(tmp_path / "c.csv")], str(tmp_path / "o2.csv"))
+    assert r["unique"] == 1 and r["multi_time_sets"] == 1
+    with open(tmp_path / "o2.csv", encoding="utf-8") as f:
+        row = list(csv.DictReader(f))[0]
+    assert row["extra"].startswith("2026-11-29T15:00")
+    # 다른 테이블에서 같은 시각에 같은 세트 → 재등장(다른 게임)
+    _w(tmp_path / "d.csv", [dict(base, source="D", table="코리안 B", start="2026-11-29T10:10:00.000Z", end="2026-11-29T10:50:00.000Z")])
+    r = merge([str(tmp_path / "a.csv"), str(tmp_path / "d.csv")], str(tmp_path / "o3.csv"))
+    assert r["multi_time_sets"] == 1
+
+
+def test_merge_old_format_without_time_columns_still_works(tmp_path):
+    full = gen_sets(1, seed=42)[0]
+    with open(tmp_path / "old.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["set_id", "n", "sequence", "source", "complete"])
+        w.writerow(["x", len(full), full, "A", 1])
+    r = merge([str(tmp_path / "old.csv")], str(tmp_path / "o.csv"))
+    assert r["unique"] == 1
+    with open(tmp_path / "o.csv", encoding="utf-8") as f:
+        row = list(csv.DictReader(f))[0]
+    assert row["start"] == "" and row["table"] == ""
