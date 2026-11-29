@@ -64,6 +64,16 @@ def _blobs(mask: np.ndarray, min_area: float) -> list[tuple[float, float, float]
 
 
 def extract_image(img: np.ndarray, path: str = "") -> Extraction:
+    res = _extract_blobs(img, path)
+    if getattr(res, "_merged", False) or any("행 수" in w or "일치" in w for w in res.warnings):
+        alt = extract_lattice(img, path)
+        n = len(alt.cells)
+        if n and (n >= len(res.cells)):
+            return alt
+    return res
+
+
+def _extract_blobs(img: np.ndarray, path: str = "") -> Extraction:
     res = Extraction(path=path)
     masks = _color_masks(img)
     h, w = img.shape[:2]
@@ -80,6 +90,7 @@ def extract_image(img: np.ndarray, path: str = "") -> Extraction:
     areas = np.array([a for _, _, _, a in all_blobs])
     med = float(np.median(areas))
     # 가장자리에 잘린 원, 페어 점(작은 덩어리) 제거
+    res._merged = bool(sum(1 for b in all_blobs if b[3] > 1.7 * med) >= 1)  # type: ignore[attr-defined]
     all_blobs = [b for b in all_blobs if 0.6 * med <= b[3] <= 2.0 * med]
     if not all_blobs:
         res.warnings.append("원을 찾지 못했습니다(표 영역이 맞는지 확인).")
@@ -128,13 +139,110 @@ def extract_image(img: np.ndarray, path: str = "") -> Extraction:
     return res
 
 
-def extract_file(path: str | Path) -> Extraction:
+def _centers(vals: list[float], gap: float) -> list[float]:
+    vals = sorted(vals)
+    groups = [[vals[0]]]
+    for v in vals[1:]:
+        if v - groups[-1][-1] > gap:
+            groups.append([v])
+        else:
+            groups[-1].append(v)
+    return [float(np.mean(g)) for g in groups]
+
+
+def _lattice_axis(centers: list[float]) -> tuple[float, float]:
+    """클러스터 중심들로 (원점, 간격) 추정. 중간에 빠진 칸이 있어도 정수배로 보정."""
+    if len(centers) < 2:
+        return (centers[0], 0.0)
+    diffs = np.diff(centers)
+    base = float(np.min(diffs))
+    pitch = float(np.mean([d / max(1, round(d / base)) for d in diffs]))
+    return (centers[0], pitch)
+
+
+def extract_lattice(img: np.ndarray, path: str = "") -> Extraction:
+    """붙어 있는 원/연한 원에도 견디는 방식: 칸 격자를 먼저 추정하고 칸마다 색을 판정한다."""
+    res = Extraction(path=path)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s, v = cv2.split(hsv)
+    sat = (s > 60) & (v > 60)
+    hue_masks = {
+        "B": sat & ((h <= 10) | (h >= 165)),
+        "P": sat & (h >= 95) & (h <= 125),
+        "T": sat & (h >= 55) & (h <= 90),
+    }
+    any_color = np.zeros(h.shape, np.uint8)
+    for m in hue_masks.values():
+        any_color |= m.astype(np.uint8)
+    any_color = cv2.morphologyEx(any_color * 255, cv2.MORPH_CLOSE,
+                                 cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    n, lab, st, ce = cv2.connectedComponentsWithStats(any_color, 8)
+    blobs = [(ce[i][0], ce[i][1], st[i, 4]) for i in range(1, n) if st[i, 4] >= 0.0003 * h.size / 6]
+    if len(blobs) < 3:
+        res.warnings.append("원을 찾지 못했습니다(표 영역이 맞는지 확인).")
+        return res
+    areas = np.array([b[2] for b in blobs])
+    single = float(np.percentile(areas, 25)) if len(areas) >= 4 else float(areas.min())
+    clean = [b for b in blobs if 0.6 * single <= b[2] <= 1.6 * single]
+    if len(clean) < 3:
+        clean = blobs
+    diam = float(np.sqrt(single / np.pi) * 2)
+    xs = _centers([b[0] for b in clean], diam * 0.6)
+    ys = _centers([b[1] for b in clean], diam * 0.6)
+    x0, px = _lattice_axis(xs)
+    y0, py = _lattice_axis(ys)
+    if px <= 0 or py <= 0:
+        res.warnings.append("격자 간격을 추정하지 못했습니다.")
+        return res
+    # 첫 열/첫 행이 잘려 있을 수 있으므로 원점을 왼/위쪽으로 확장
+    c_min = -int(max(0, np.floor((x0 - 0.2 * px) / px)))
+    r_min = -int(max(0, np.floor((y0 - 0.2 * py) / py)))
+    H, W = h.shape
+    ncols = int(np.ceil((W - x0) / px)) + 1
+    min_cnt = 0.25 * single
+    r_lo = -1 if (y0 - 0.2 * py) / py >= 1 else 0
+    cells = []
+    for c in range(c_min, ncols):
+        for r in range(r_min, r_min + ROWS if r_min < 0 else ROWS):
+            cx, cy = x0 + c * px, y0 + r * py
+            xa, xb = int(max(0, cx - 0.5 * px)), int(min(W, cx + 0.5 * px))
+            ya, yb = int(max(0, cy - 0.5 * py)), int(min(H, cy + 0.5 * py))
+            if xb <= xa or yb <= ya:
+                continue
+            counts = {sym: int(m[ya:yb, xa:xb].sum()) for sym, m in hue_masks.items()}
+            sym = max(counts, key=counts.get)
+            if counts[sym] >= min_cnt:
+                cells.append(Cell(sym, c - c_min, r - r_min, cx, cy))
+    cells.sort(key=lambda c: (c.col, c.row))
+    res.cells = cells
+    res.warnings.append("격자(lattice) 모드로 인식")
+    return res
+
+
+def crop_region(img: np.ndarray, region: tuple[float, float, float, float] | None) -> np.ndarray:
+    """region=(x, y, w, h): 0~1 사이면 이미지 비율, 1보다 크면 픽셀 좌표로 해석."""
+    if not region:
+        return img
+    H, W = img.shape[:2]
+    x, y, w, h = region
+    if max(region) <= 1.0:
+        x, y, w, h = x * W, y * H, w * W, h * H
+    x0, y0 = max(0, int(x)), max(0, int(y))
+    x1, y1 = min(W, int(x + w)), min(H, int(y + h))
+    return img[y0:y1, x0:x1]
+
+
+def extract_file(path: str | Path, region: tuple[float, float, float, float] | None = None,
+                 upscale: float = 1.0) -> Extraction:
     data = np.fromfile(str(path), dtype=np.uint8)  # 한글 경로 지원
     img = cv2.imdecode(data, cv2.IMREAD_COLOR)
     if img is None:
         e = Extraction(path=str(path))
         e.warnings.append("이미지를 열 수 없습니다.")
         return e
+    img = crop_region(img, region)
+    if upscale and upscale != 1.0:  # 작은 표(예: 영상 캡처)는 확대하면 인식이 안정적
+        img = cv2.resize(img, None, fx=upscale, fy=upscale, interpolation=cv2.INTER_CUBIC)
     return extract_image(img, str(path))
 
 
@@ -145,7 +253,8 @@ def set_id(seq: str) -> str:
 IMG_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 
-def batch(folder: str | Path, out_csv: str | Path, review_csv: str | Path | None = None) -> dict:
+def batch(folder: str | Path, out_csv: str | Path, review_csv: str | Path | None = None,
+          region: tuple[float, float, float, float] | None = None, upscale: float = 1.0) -> dict:
     """폴더의 모든 이미지를 읽어 sets.csv(세트 단위, 중복 제거)에 추가한다."""
     folder, out_csv = Path(folder), Path(out_csv)
     existing: set[str] = set()
@@ -163,7 +272,7 @@ def batch(folder: str | Path, out_csv: str | Path, review_csv: str | Path | None
             if p.suffix.lower() not in IMG_EXT:
                 continue
             stats["images"] += 1
-            e = extract_file(p)
+            e = extract_file(p, region, upscale)
             seq = e.sequence
             if e.warnings:
                 stats["review"] += 1
@@ -192,6 +301,10 @@ if __name__ == "__main__":
     ap.add_argument("folder")
     ap.add_argument("--out", default="data/sets.csv")
     ap.add_argument("--review", default="data/review.csv")
+    ap.add_argument("--region", default=None,
+                    help="인식 구간 x,y,w,h (픽셀, 또는 0~1 비율). 예: 7,795,555,128")
+    ap.add_argument("--upscale", type=float, default=1.0, help="작은 표는 4 정도로 확대")
     a = ap.parse_args()
+    region = tuple(float(v) for v in a.region.split(",")) if a.region else None
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    print(batch(a.folder, a.out, a.review))
+    print(batch(a.folder, a.out, a.review, region, a.upscale))

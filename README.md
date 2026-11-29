@@ -12,8 +12,9 @@ pip install -r requirements.txt
 1. 세트가 끝나기 직전(표가 가장 많이 찬 상태)의 결과표를 화면 캡처(`Win+Shift+S`)해서 한 폴더에 모읍니다. 모니터를 카메라로 찍은 사진은 오인식이 늘어납니다.
 2. 이미지 일괄 처리 → `data/sets.csv`에 누적(중복 세트는 자동 제외, 몇 번을 돌려도 안전)
    ```
-   python -m baccarat.extract 캡처폴더 --out data/sets.csv --review data/review.csv
+   python -m baccarat.extract 캡처폴더 --out data/sets.csv --review data/review.csv --region 7,795,555,128 --upscale 4
    ```
+   `--region x,y,w,h` 로 인식할 구간(표 영역)을 지정하고, 표가 작으면 `--upscale`로 확대합니다. 지정하지 않으면 이미지 전체를 읽습니다.
    `data/review.csv`에는 판 수가 60~67을 벗어나거나 인식이 애매한 이미지가 따로 기록됩니다. 확인 후 보정하세요.
 3. 분석 리포트 생성 → `data/report.md`
    ```

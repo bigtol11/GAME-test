@@ -114,3 +114,37 @@ def test_user_defined_prefix_length():
     # 사용자 지정 판 수로 리포트
     rep = A.full_report(sets, ks=(3,), sims=20, prefix_lens=(6, 9, 18))
     assert "앞 9판" in rep and "앞 18판" in rep
+
+
+def draw_ring_plate(seq: str, pitch=88, rad=34, cut_left=0.35) -> np.ndarray:
+    """연한 속 + 진한 테두리 원(일부 사이트 스타일), 서로 붙어 있고 맨 왼쪽 열이 잘린 이미지."""
+    ncols = (len(seq) + ROWS - 1) // ROWS
+    w, h = pitch * (ncols + 8), pitch * ROWS
+    img = np.full((h, w, 3), 225, np.uint8)
+    for i, ch in enumerate(seq):
+        col, row = divmod(i, ROWS)
+        cx, cy = int(pitch * (col + 0.5 - cut_left)), pitch // 2 + row * pitch
+        cv2.circle(img, (cx, cy), rad, (235, 215, 190) if ch == "P" else (200, 205, 235) if ch == "B" else (200, 230, 200), -1)
+        cv2.circle(img, (cx, cy), rad, COL[ch], 6)
+    return img
+
+
+def test_lattice_mode_reads_pale_merged_cut_columns():
+    seq = "PPPBPPTPTPBPPP"
+    e = extract_image(draw_ring_plate(seq))
+    assert e.sequence == seq, (e.sequence, e.warnings)
+
+
+def test_region_crop_ignores_surroundings(tmp_path):
+    seq = "PPPBPPTPTPBPPP"
+    plate = draw_ring_plate(seq)
+    # 표 주변에 방해 요소(파란 테두리, 다른 색 영역) 추가
+    pad = 60
+    canvas = np.full((plate.shape[0] + 2 * pad, plate.shape[1] + 2 * pad, 3), (30, 90, 160), np.uint8)
+    canvas[pad:-pad, pad:-pad] = plate
+    cv2.rectangle(canvas, (pad - 8, pad - 8), (canvas.shape[1] - pad + 8, canvas.shape[0] - pad + 8), (220, 60, 60), 8)
+    f = tmp_path / "frame.png"
+    cv2.imwrite(str(f), canvas)
+    from baccarat.extract import extract_file
+    e = extract_file(f, region=(pad, pad, plate.shape[1], plate.shape[0]))
+    assert e.sequence == seq, (e.sequence, e.warnings)
