@@ -170,6 +170,14 @@
   .mini .scoreBox{font-size:12px;padding:6px 8px;margin-top:8px}
   .dingTag{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;opacity:0;transition:opacity .15s}
   .dingTag.on{opacity:1}
+  .logChart{display:flex;align-items:flex-end;gap:3px;height:100px;border-bottom:1px solid var(--line);position:relative;margin:12px 0 4px;padding:0 2px}
+  .logChart::after{content:"";position:absolute;left:0;right:0;bottom:50%;border-top:1px dashed var(--muted);pointer-events:none}
+  .logChart i{display:block;flex:1;min-width:5px;max-width:26px;border-radius:3px 3px 0 0;background:#1f9d55}
+  .logChart i.lo{background:#c0392b} .logChart i.part{opacity:.45}
+  #logTable td,#logTable th{white-space:nowrap}
+  #logTable td.note{white-space:normal;text-align:left;min-width:120px} #logTable th.note{text-align:left}
+  .rateBar{display:inline-block;width:54px;height:8px;border-radius:4px;background:var(--soft);border:1px solid var(--line);vertical-align:middle;margin-left:6px;position:relative;overflow:hidden}
+  .rateBar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
   #whyBody table{font-size:12px} #whyBody th,#whyBody td{white-space:nowrap;padding:3px 4px} #whyBody td:nth-child(2){white-space:normal;text-align:left;min-width:90px} #whyBody th:nth-child(2){text-align:left}
   .road{--rc:18px;display:grid;grid-template-rows:repeat(6,var(--rc));grid-auto-columns:var(--rc);gap:2px;overflow-x:auto;padding:4px 6px 8px 4px;border:1px solid var(--line);border-radius:8px;background:var(--soft);margin-top:4px}
   .rc{position:relative;width:var(--rc);height:var(--rc);border-radius:50%;border:3px solid;background:transparent}
@@ -199,6 +207,7 @@
 
   <nav class="tabs" role="tablist" aria-label="화면 선택">
     <button role="tab" id="tabBtnLive" aria-selected="true">실시간 기록</button>
+    <button role="tab" id="tabBtnLog" aria-selected="false">세트별 예측 기록</button>
     <button role="tab" id="tabBtnImport" aria-selected="false">캡처 이미지로 데이터 추가</button>
     <button role="tab" id="tabBtnData" aria-selected="false">내 데이터</button>
   </nav>
@@ -321,6 +330,7 @@
             <div id="whyBody" class="tiny"></div>
           </details>
           <div class="scoreBox" id="score"></div>
+          <div class="scoreBox" id="lastSet" hidden></div>
           <div id="verdict" class="tiny muted" style="margin-top:6px"></div>
 
           <details class="hide-mini" style="margin-top:12px;border:0;padding:0;background:none">
@@ -349,6 +359,24 @@
     </aside>
   </div><!-- /grid -->
   </div><!-- /tabLive -->
+
+  <div id="tabLog" hidden>
+    <div class="card">
+      <h2>세트별 예측 기록</h2>
+      <div class="muted tiny">한 세트가 끝날 때마다 그 세트에서 프로그램이 예측한 결과(맞춤·틀림·적중률)를 날짜와 시간과 함께 자동으로 저장합니다. 무작위로 찍으면 적중률은 약 50% 안팎이 나오는 것이 정상입니다. 막대의 점선은 50%입니다.</div>
+      <div class="stats" id="logStats" style="margin-top:12px"></div>
+      <div class="logChart" id="logChart" aria-label="세트별 적중률 막대 그래프"></div>
+      <div class="tiny muted">왼쪽이 오래된 세트, 오른쪽이 최근 세트입니다. 연한 막대는 중간부터 시작했거나 판 수가 짧은 세트입니다.</div>
+    </div>
+    <div class="card">
+      <div class="bar" style="margin-top:0">
+        <button id="btnLogCsv">기록 CSV로 저장</button>
+        <button class="small" id="btnLogDelAll">전체 삭제</button>
+      </div>
+      <div style="overflow-x:auto;margin-top:10px"><table id="logTable"></table></div>
+      <div class="tiny muted" style="margin-top:8px">기록은 이 컴퓨터의 브라우저에 저장됩니다. 삭제한 기록은 되돌릴 수 없으니 필요하면 CSV로 먼저 저장하세요. 세트가 진행 중일 때 창을 닫으면 그 세트의 기록은 저장되지 않습니다.</div>
+    </div>
+  </div>
 
   <div id="tabImport" hidden>
     <div class="card" id="dropZone">
@@ -868,7 +896,8 @@ function applyReading(rec){
   tracker.minLen=Number($("minLen").value)||55;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq);
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ marks=[]; pending=null; } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen); marks=[]; pending=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length===prevLen+1) resolvePending();
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
@@ -929,6 +958,36 @@ const pct=v=>(v*100).toFixed(1)+"%";
 const scoreKey="bac_score_v1";
 function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z()}; }
 let score=emptyScore(), pending=null, marks=[];
+/* --- 세트별 예측 기록 --- */
+const logKey="bac_setlog_v1";
+const newTally=()=>({hit:0,miss:0,tie:0,by:{}});
+let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
+function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
+function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
+const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱"};
+function dominantBasis(by){ let best=null,bn=-1; for(const k in by) if(by[k]>bn){ bn=by[k]; best=k; } return best; }
+function fmtTime(ts){ const d=new Date(ts), z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
+function finalizeSet(hands){
+  const t=curTally, n=t.hit+t.miss+t.tie;
+  if(n>0){
+    const minLen=Number($("minLen").value)||55;
+    const e={id:Date.now()+"-"+Math.floor(Math.random()*1e4), end:Date.now(), start:setStartTs||Date.now(), hands, hit:t.hit, miss:t.miss, tie:t.tie, by:{...t.by},
+      mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, pastSets:tracker.sets.length, partial:(firstSeenLen>1)||hands<minLen};
+    setLog.unshift(e); if(setLog.length>5000) setLog.length=5000; saveLog(); lastSetEntry=e;
+    const r=rateInfo(e);
+    toast(`세트 종료: ${hands}판 · 예측 ${e.hit+e.miss}판 중 ${e.hit}판 맞춤${r.rate!==null?` (${r.text})`:""}`);
+    log(`세트 종료 기록: ${hands}판, 맞춤 ${e.hit} · 틀림 ${e.miss} · 무 ${e.tie}${r.rate!==null?` → ${r.text}`:""}`);
+    renderLastSet(); if(!$("tabLog").hidden) renderLog();
+  }
+  curTally=newTally(); setStartTs=null; firstSeenLen=null;
+}
+function renderLastSet(){
+  const el=$("lastSet"); if(!el) return;
+  const e=lastSetEntry; if(!e){ el.hidden=true; return; }
+  const r=rateInfo(e); el.hidden=false;
+  el.innerHTML=`<div class="hd"><b>방금 끝난 세트 결과</b><span class="muted tiny">${fmtTime(e.end)}</span></div>`+
+    `<div class="ln"><span>${e.hands}판 · 예측 ${e.hit+e.miss+e.tie}판${e.partial?` <span class="tag warn">부분 기록</span>`:""}</span><span>맞춤 <b>${e.hit}</b> · 틀림 <b>${e.miss}</b> · 무 ${e.tie}${r.rate!==null?` → <b>${r.text}</b>`:""} <span class="tag ${r.cls}">${r.tag}</span></span></div>`;
+}
 function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
 function saveScore(){ try{ localStorage.setItem(scoreKey, JSON.stringify(score)); }catch(e){} }
 function sumScore(...ks){ const t={hit:0,miss:0,tie:0}; for(const k of ks){ t.hit+=score[k].hit; t.miss+=score[k].miss; t.tie+=score[k].tie; } return t; }
@@ -960,7 +1019,8 @@ function renderScoreTable(){
 function resolvePending(){
   const res=tracker.cur[pending.len]; if(!res){ pending=null; return; }
   const o = res==="T" ? "tie" : (res===pending.lead ? "hit" : "miss");
-  score[pending.basis][o]++; marks[pending.len]={o, basis:pending.basis}; saveScore(); pending=null;
+  score[pending.basis][o]++; curTally[o]++; curTally.by[pending.basis]=(curTally.by[pending.basis]||0)+1;
+  marks[pending.len]={o, basis:pending.basis}; saveScore(); pending=null;
 }
 function renderRoad(cur){
   const el=$("road"); if(!el) return; const r=bigRoad(cur); el.textContent="";
@@ -1166,19 +1226,22 @@ window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.prevent
 const TAB_HELP={
   live:"게임 화면을 보면서 결과를 자동으로 읽어 기록하고, 다음 판 확률을 보여 줍니다.",
   import:"미리 모아 둔 세트 종료 시점의 캡처 이미지를 올리면 한꺼번에 읽어서 데이터에 추가합니다.",
-  data:"지금까지 모은 데이터 현황, 이론값과의 비교, 백업과 불러오기를 할 수 있습니다."
+  data:"지금까지 모은 데이터 현황, 이론값과의 비교, 백업과 불러오기를 할 수 있습니다.",
+  log:"세트가 끝날 때마다 그 세트의 예측 성적(맞춤·틀림·적중률)을 날짜와 시간과 함께 저장해 보여 줍니다."
 };
 function setTab(name){
-  for(const t of ["live","import","data"]){
+  for(const t of ["live","log","import","data"]){
     const on=t===name, cap=t[0].toUpperCase()+t.slice(1);
     $("tab"+cap).hidden=!on; $("tabBtn"+cap).setAttribute("aria-selected", on?"true":"false");
   }
   $("tabHelp").textContent=TAB_HELP[name];
   $("steps").hidden = name!=="live";
   if(name==="data") renderData();
+  if(name==="log") renderLog();
 }
 $("tabBtnLive").onclick=()=>setTab("live");
 $("tabBtnImport").onclick=()=>setTab("import");
+$("tabBtnLog").onclick=()=>setTab("log");
 $("tabBtnData").onclick=()=>setTab("data");
 $("goData").onclick=()=>setTab("data");
 
@@ -1249,6 +1312,61 @@ for(const ev of ["dragenter","dragover"]) dz.addEventListener(ev, e=>{ e.prevent
 for(const ev of ["dragleave","drop"]) dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.remove("over"); });
 dz.addEventListener("drop", e=>importImages(e.dataTransfer.files));
 
+/* --- 세트별 예측 기록 탭 --- */
+function renderLog(){
+  const rows=[...setLog].reverse();   // 오래된 것 → 최근
+  const tot={hit:0,miss:0,tie:0}; for(const e of setLog){ tot.hit+=e.hit; tot.miss+=e.miss; tot.tie+=e.tie; }
+  const rates=setLog.map(e=>({e,r:rateInfo(e)})).filter(x=>x.r.rate!==null);
+  const all=rateInfo(tot), avg=rates.length?rates.reduce((a,x)=>a+x.r.rate,0)/rates.length:null;
+  const best=rates.length?Math.max(...rates.map(x=>x.r.rate)):null, worst=rates.length?Math.min(...rates.map(x=>x.r.rate)):null;
+  const st=(k,v)=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  $("logStats").innerHTML = st("기록된 세트", setLog.length)+st("전체 적중률", all.rate!==null?all.text:"-")+
+    st("세트별 평균", avg!==null?(avg*100).toFixed(1)+"%":"-")+st("최고 / 최저", best!==null?`${(best*100).toFixed(0)}% / ${(worst*100).toFixed(0)}%`:"-")+
+    st("판정(전체)", `<span style="font-size:14px;font-weight:600">${all.tag}</span>`);
+  const ch=$("logChart"); ch.textContent="";
+  for(const e of rows){ const r=rateInfo(e); if(r.rate===null) continue;
+    const b=document.createElement("i"); b.style.height=Math.max(3,r.rate*100)+"%"; b.className=(r.rate<0.5?"lo ":"")+(e.partial?"part":"");
+    b.title=`${fmtTime(e.end)} · ${e.hands}판 · ${r.text}`; ch.append(b); }
+  if(!ch.childNodes.length) ch.innerHTML='<div class="tiny muted" style="margin:auto">아직 기록이 없습니다. 세트가 끝나면 여기에 쌓입니다.</div>';
+  const tb=$("logTable");
+  let h='<thead><tr><th>#</th><th>종료 시각</th><th>판 수</th><th>예측</th><th>맞춤</th><th>틀림</th><th>무</th><th>적중률</th><th class="note">비고</th><th></th></tr></thead><tbody>';
+  setLog.forEach((e,i)=>{
+    const r=rateInfo(e), no=setLog.length-i, dom=dominantBasis(e.by);
+    h+=`<tr><td>${no}</td><td>${fmtTime(e.end)}</td><td>${e.hands}</td><td>${e.hit+e.miss+e.tie}</td><td>${e.hit}</td><td>${e.miss}</td><td>${e.tie}</td>`+
+       `<td><b>${r.text}</b><span class="rateBar"><i style="width:${r.rate===null?0:(r.rate*100).toFixed(0)}%"></i></span></td>`+
+       `<td class="note">${r.tag}${e.partial?" · 부분 기록":""}<br><span class="muted">${BASIS_LABEL[dom]||"-"} · 과거 ${e.pastSets}세트</span></td>`+
+       `<td><button class="small" data-del="${e.id}">삭제</button></td></tr>`;
+  });
+  tb.innerHTML=h+"</tbody>";
+  if(!setLog.length) tb.innerHTML='<tbody><tr><td class="muted" style="text-align:left">기록이 없습니다.</td></tr></tbody>';
+}
+let armedDel=null, armedTimer=null;
+$("logTable").addEventListener("click", ev=>{
+  const b=ev.target.closest("button[data-del]"); if(!b) return;
+  const id=b.dataset.del;
+  if(armedDel!==id){ armedDel=id; renderLog(); const nb=$("logTable").querySelector(`button[data-del="${id}"]`); if(nb){ nb.textContent="정말 삭제"; nb.classList.add("primary"); } clearTimeout(armedTimer); armedTimer=setTimeout(()=>{ armedDel=null; renderLog(); },3500); return; }
+  armedDel=null; clearTimeout(armedTimer);
+  const i=setLog.findIndex(e=>e.id===id); if(i>=0) setLog.splice(i,1);
+  saveLog(); lastSetEntry=setLog[0]||null; renderLastSet(); renderLog(); toast("기록 한 건을 삭제했어요.");
+});
+let logDelAllTimer=null;
+$("btnLogDelAll").onclick=()=>{
+  const b=$("btnLogDelAll");
+  if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="정말 전부 삭제 (한 번 더 누르세요)"; clearTimeout(logDelAllTimer); logDelAllTimer=setTimeout(()=>{ b.dataset.arm=""; b.textContent="전체 삭제"; },4000); return; }
+  setLog=[]; lastSetEntry=null; saveLog(); b.dataset.arm=""; b.textContent="전체 삭제"; renderLastSet(); renderLog(); toast("세트별 기록을 모두 삭제했어요.");
+};
+function logCsv(){
+  const head="번호,시작시각,종료시각,판수,예측판수,맞춤,틀림,무,적중률,주된 방식,예측방식설정,보정강도κ,과거세트수,부분기록";
+  const lines=setLog.map((e,i)=>{ const r=rateInfo(e);
+    return [setLog.length-i, fmtTime(e.start), fmtTime(e.end), e.hands, e.hit+e.miss+e.tie, e.hit, e.miss, e.tie, r.rate!==null?(r.rate*100).toFixed(1)+"%":"", BASIS_LABEL[dominantBasis(e.by)]||"", e.mode, e.kappa, e.pastSets, e.partial?"예":"아니오"].join(","); });
+  return "\ufeff"+[head,...lines].join("\n")+"\n";
+}
+$("btnLogCsv").onclick=()=>{
+  if(!setLog.length) return toast("저장할 기록이 없어요.");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([logCsv()],{type:"text/csv"}));
+  a.download=`세트별_예측기록_${new Date().toISOString().slice(0,10)}.csv`; a.click(); toast(`${setLog.length}건을 CSV로 저장했어요.`);
+};
+
 /* --- 내 데이터 탭 --- */
 function renderData(){
   const sets=tracker.sets, counts={B:0,P:0,T:0}; let hands=0, mn=1e9, mx=0;
@@ -1290,14 +1408,14 @@ render=function(){ _render(); const n=tracker.sets.length; const el=$("asideData
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, logCsv, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const e=applyReading({seq}); render(); return e; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
   el.textContent = lastGrowTs ? `새 결과를 읽은 지 ${Math.max(0,Math.round((Date.now()-lastGrowTs)/1000))}초 지났어요` : "";
 }
 setInterval(updateAge, 1000);
-loadCfg(); loadScore(); renderBox(); render();
+loadCfg(); loadScore(); loadLog(); renderBox(); render(); renderLastSet();
 </script>
 </body>
 </html>
