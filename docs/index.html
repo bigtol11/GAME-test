@@ -341,7 +341,7 @@
 
         <section class="sg" id="sgSave">
           <h3><span class="ico">💾</span>세트 저장 기준<small>어떤 세트를 데이터로 저장할지</small></h3>
-          <div class="field"><div class="lb">최소 판 수 (저장 시작)<small>세트가 이 판 수 이상이 되면 그 자리에서 바로 저장합니다(미완결 표시, 더 긴 기록이 들어오면 교체). 이보다 짧게 끝난 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
+          <div class="field"><div class="lb">최소 판 수 (저장 시작)<small>세트가 이 판 수 이상이 되면 그 자리에서 바로 저장합니다(미완결 표시, 더 긴 기록이 들어오면 교체). 이보다 짧게 끝난 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="60"></div>
           <div class="field"><div class="lb">완결 세트로 인정하는 판 수<small>표가 비워졌을 때 이 판 수 이상이면 완결, 짧으면 미완결로 표시합니다. 보통 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
           <div class="field"><div class="lb">긴 세트 알림 판 수<small>이 판 수를 넘어도 저장은 계속합니다. 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </section>
@@ -351,8 +351,8 @@
           <div class="field"><div class="lb">저장 위치<small>캡처 이미지를 넣을 폴더입니다. 한 번 고르면 기억합니다(크롬·엣지). 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small><span id="capDirName2" class="dirName"></span></div>
             <button class="small" id="btnCapDir2" type="button">폴더 선택</button></div>
           <div class="field"><div class="lb">자동 캡처<small>켜면 아래 "캡처할 판 수"에 도달하는 순간 세트마다 한 장 자동으로 저장합니다. 끄면 📷 캡처 버튼을 누를 때만 저장합니다.</small></div>
-            <select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn">켬 (자동)</option></select></div>
-          <div class="field"><div class="lb">캡처할 판 수 (최소)<small>자동 캡처와 📷 버튼 초록색(✔) 표시의 기준입니다. 세트 저장 기준(최소 판 수)과 따로 정합니다. 이미 넘은 테이블에 들어오면 즉시 한 장 찍습니다.</small></div><input id="capMinLen" type="number" min="1" value="55"></div>
+            <select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn" selected>켬 (자동)</option></select></div>
+          <div class="field"><div class="lb">캡처할 판 수 (최소)<small>자동 캡처와 📷 버튼 초록색(✔) 표시의 기준입니다. 세트 저장 기준(최소 판 수)과 따로 정합니다. 이미 넘은 테이블에 들어오면 즉시 한 장 찍습니다.</small></div><input id="capMinLen" type="number" min="1" value="60"></div>
         </section>
 
         <section class="sg" id="sgData">
@@ -1089,7 +1089,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-01 00:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-01 00:40";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1110,6 +1110,7 @@ function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
     if(!(c.ver>=2)) delete c.minLen;
+    if(!(c.ver>=6)){ delete c.minLen; delete c.capMinLen; delete c.autoCap; }   // 저장·캡처 기본값을 60판/자동 캡처 켬으로 통일(이전에 저장된 값은 기본값이었음)
     if(c.predMode==="replay") c.predMode="auto";   // 세트 일치 추적은 자동 방식에 합쳐짐
     if(!(c.ver>=3)) delete c.minHandSec;   // 기본값 6초 → 2초(빠른 게임에서 판이 한꺼번에 늘어 채점 표시가 빠짐)   // 기본 최소 판 수가 55 → 50(약 80%)으로 바뀜
     if(c.region) region=c.region;
@@ -1121,7 +1122,7 @@ function loadCfg(){
   }catch(e){}
 }
 function saveCfg(){
-  try{ const c={region, soundOn, ver:5}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
+  try{ const c={region, soundOn, ver:6}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
 /* --- 세트 기록 정보(시각·테이블): 같은 게임을 두 번 기록한 것과 사이트의 세트 재사용을 구분하기 위함 ---
  * setMeta[세트] = {s:처음 본 시각(ms), e:저장 시각(ms), t:테이블 이름, j:처음 봤을 때 이미 진행된 판 수, x:[다른 시각에 같은 세트가 다시 나타난 기록들]} */
@@ -1378,7 +1379,7 @@ function processInner(){
 
 /* 읽은 결과표 한 장을 반영: 세트 추적, 소리, 채점, 기록 */
 function applyReading(rec, live=false){
-  tracker.minLen=Number($("minLen").value)||55; tracker.maxLen=Infinity;   // 상한 없음: 길어져도 저장(극히 드문 경우). maxLen 칸은 알림 기준일 뿐
+  tracker.minLen=Number($("minLen").value)||60; tracker.maxLen=Infinity;   // 상한 없음: 길어져도 저장(극히 드문 경우). maxLen 칸은 알림 기준일 뿐
   const warnLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
@@ -1504,7 +1505,7 @@ function fmtTime(ts){ const d=new Date(ts), z=n=>String(n).padStart(2,"0"); retu
 function finalizeSet(hands, aborted=false){
   const t=curTally, n=t.hit+t.miss+t.tie;
   if(n>0){
-    const minLen=Number($("minLen").value)||55;
+    const minLen=Number($("minLen").value)||60;
     const e={id:Date.now()+"-"+Math.floor(Math.random()*1e4), end:Date.now(), start:setStartTs||Date.now(), hands, hit:t.hit, miss:t.miss, tie:t.tie, by:{...t.by},
       mode:$("predMode").value, kappa:Number($("insetStrength").value)||60, derived:$("useDerived").value!=="off", pastSets:allSets().length, partial:aborted||(firstSeenLen>1)||hands<minLen, aborted};
     setLog.unshift(e); if(setLog.length>5000) setLog.length=5000; saveLog(); lastSetEntry=e;
@@ -1595,7 +1596,7 @@ function saveDiagnostic(){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(info,null,1)],{type:"application/json"}));
   a.download=`인식진단_${new Date().toISOString().replace(/[:.]/g,"-")}.json`; a.click(); toast("인식 진단 파일을 저장했어요.");
 }
-/* --- 인식 박스만 캡처해서 저장 (빅데이터 수집용: 55판 이상인 화면을 빠르게 모을 때) --- */
+/* --- 인식 박스만 캡처해서 저장 (빅데이터 수집용: 일정 판 수 이상인 화면을 빠르게 모을 때) --- */
 const FSA = typeof window.showDirectoryPicker==="function";
 function idbRun(mode, fn){
   return new Promise((res,rej)=>{ try{
@@ -1625,7 +1626,7 @@ async function capDirReady(){
   if(!capDir) return false;
   try{ let p=await capDir.queryPermission({mode:"readwrite"}); if(p!=="granted") p=await capDir.requestPermission({mode:"readwrite"}); return p==="granted"; }catch(e){ return false; }
 }
-function capMinNow(){ return Number($("capMinLen").value)||55; }
+function capMinNow(){ return Number($("capMinLen").value)||60; }
 function renderAutoCapLabel(){
   const o=$("autoCapOn"); if(o) o.textContent=`켬 (${capMinNow()}판에 도달하면 자동, 세트마다 1장)`;
 }
@@ -2099,7 +2100,7 @@ window.addEventListener("beforeunload", e=>{ if(tracker.cur.length>0){ e.prevent
 window.addEventListener("pagehide", ()=>{
   const n=tracker.cur.length;
   if(n>0){
-    const mn=Number($("minLen").value)||55;
+    const mn=Number($("minLen").value)||60;
     if(n>=mn){ recordSeen(tracker.cur, nowMeta()); if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); } }   // 충분히 진행된 세트는 미완결로 보관
     else countDiscard("aborted");
   }
@@ -2171,7 +2172,7 @@ async function importImages(fileList){
   const files=[...fileList].filter(f=>f.type.startsWith("image/"));
   if(!files.length){ importBusy=false; toast("이미지 파일이 아니에요."); return; }
   const useBox=document.querySelector('input[name=imode]:checked').value==="box";
-  const minLen=Number($("minLen").value)||55;
+  const minLen=Number($("minLen").value)||60;
   $("importRows").textContent=""; const sum=$("importSummary"), prog=$("importProg");
   sum.hidden=false; sum.className="banner info"; prog.hidden=false;
   const res={added:0,dup:0,check:0,fail:0};
@@ -2381,7 +2382,7 @@ function renderData(){
   $("dHands").textContent=hands.toLocaleString();
   $("dLen").textContent=sets.length?`${mn}~${mx}`:"-";
   renderScoreTable();
-  const mn2=Number($("minLen").value)||55, nInc=tracker.incomplete.size;
+  const mn2=Number($("minLen").value)||60, nInc=tracker.incomplete.size;
   const cl2=Number($("completeLen").value)||60;
   $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}판 이상</b>(70판을 넘어도 상한 없음)이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 설정에서 바꿉니다.`;
   const dr=[["short","결과표는 비워졌지만 너무 짧음",`${mn2}판 미만. 세트 도중에 표가 잘못 비워진 것으로 봄`],["switch",`다른 테이블로 옮김 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기"],["aborted",`도중에 창을 닫음·새로고침 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기(예측 성적은 세트별 기록에 보관)"]];
