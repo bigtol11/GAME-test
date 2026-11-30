@@ -87,6 +87,28 @@
   details + details,.card + details{margin-top:14px}
   summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:revert}
   details > div{padding:0 0 14px}
+  /* --- 설정 화면 --- */
+  details.settings{padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  details.settings > summary{padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer;display:flex;gap:10px;align-items:baseline;list-style:none}
+  details.settings > summary::-webkit-details-marker{display:none}
+  details.settings > summary::before{content:"▸";color:var(--muted)} details.settings[open] > summary::before{content:"▾"}
+  .sgNav{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px;position:sticky;top:0;background:var(--panel);z-index:2}
+  .sgNav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;font-size:13px;text-decoration:none;color:var(--ink)}
+  .sgNav a:hover{border-color:var(--accent);background:rgba(120,140,180,.12)}
+  .sg{margin:0 14px 14px;padding:4px 14px 6px;border:1px solid var(--line);border-radius:12px;scroll-margin-top:52px}
+  .sg > h3{display:flex;align-items:baseline;gap:8px;margin:12px 0 4px;font-size:16px}
+  .sg > h3 .ico{font-size:17px} .sg > h3 small{font-weight:400;color:var(--muted);font-size:12.5px}
+  .sg .field{grid-template-columns:minmax(0,1fr) minmax(170px,260px);padding:12px 0;gap:6px 18px;align-items:start}
+  .sg .field .lb{font-weight:650;font-size:14.5px;line-height:1.35}
+  .sg .field .lb small{font-weight:400;margin-top:3px}
+  .sg .field > select,.sg .field > input{width:100%;min-height:38px;font-size:14px}
+  .sg .ctl2{display:flex;gap:8px;width:100%;min-width:0} .sg .ctl2 input{width:76px;flex:none;min-height:38px} .sg .ctl2 select{flex:1;min-width:0;min-height:38px;font-size:13px}
+  .sg .dirName{display:block;margin-top:4px;font-size:12.5px;color:var(--accent);font-weight:600}
+  details.more{margin-top:4px;border:0;padding:0;background:none} details.more > summary{display:inline;padding:0;font-size:12.5px;color:var(--muted);cursor:pointer;font-weight:500}
+  details.more p{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);font-weight:400}
+  details.adv{margin:2px 0 6px;border:0;padding:0;background:none} details.adv > summary{padding:8px 0;font-size:13.5px;color:var(--muted);cursor:pointer;font-weight:600}
+  .sgFoot{display:flex;gap:10px;align-items:center;padding:0 14px 14px}
+  @media (max-width:640px){ .sg .field{grid-template-columns:1fr} .sg{margin:0 8px 12px} }
   .field{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
   .field:first-of-type{border-top:0}
   .field small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4}
@@ -291,29 +313,64 @@
         </details>
       </div>
 
-      <details>
-        <summary>고급 설정</summary>
-        <div>
-          <div class="field"><div>비교할 앞 판 수<small>"자동"은 지금까지 진행한 전체 판이 같은 세트를 찾습니다. 직접 지정하면 앞 N판(예: 6, 12, 18)만 비교합니다.</small></div>
-            <div><select id="matchMode"><option value="auto">자동</option><option value="fixed">직접 지정</option></select>
-            <input id="matchLen" type="number" min="1" max="66" value="6" style="width:70px"></div></div>
-          <div class="field"><div>예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
-          <div class="field"><div>확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
-          <div class="field"><div>표를 읽는 간격(초)<small>화면이 도착하는 즉시 읽되, 이 간격보다 자주 읽지는 않습니다. 짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
-          <div class="field"><div>예측 방식<small><b>자동</b>은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만으로, 있으면 과거 데이터까지 함께 씁니다. 여기에 더해, 지금까지 나온 판이 아래 '세트 일치 확인 시작 판 수' 이상이고 저장된 세트 중 <b>처음부터 똑같은 세트</b>가 있으면 알려 드리고, 따라가기를 고르면 그 세트가 이어서 보여 줄 다음 판을 알려 줍니다(일치 세트가 없으면 위 계산 그대로). 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</small></div><select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트 (일치 세트 추적 포함)</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
-          <div class="field"><div>세트 일치 확인 시작 판 수<small>"자동" 방식에서, 지금까지 나온 판이 이 판 수 이상이고 저장된 세트 중 <b>처음부터 똑같은 세트</b>가 있으면 "일치 세트를 찾았어요"라고 알려 드립니다(기본 20판). 짧은 일치는 우연으로도 흔해서 이 판 수 미만에서는 확인하지 않습니다.</small></div><div><input id="replayMin" type="number" min="6" max="66" value="20" style="width:70px"> <select id="replayAuto"><option value="ask">찾으면 따라갈지 묻기</option><option value="auto">찾으면 자동으로 따라가기</option></select></div></div>
-          <div class="field"><div>보정 강도 (κ)<small>숫자가 작을수록 데이터에 민감하게 움직이고, 클수록 이론값을 더 믿습니다. 표본이 적을 때 우연에 휩쓸리지 않도록 막는 값입니다. 보통(60)을 권장합니다. 시뮬레이션에서 신호는 잡으면서 우연한 흔들림이 가장 작았던 값입니다.</small></div><select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
-          <div class="field"><div>파생길 반영<small>큰눈이·작은길·바퀴벌레길은 본매에서 규칙대로 계산되는 길입니다. 켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 6매·본매 두 관점만 씁니다. 파생길은 새 정보를 거의 더하지 않는다는 것이 시뮬레이션 결과이니, 채점 기록으로 비교해 보세요.</small></div><select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
-          <div class="field"><div>한 판 최소 소요 시간(초)<small>직전에 새 판을 읽은 뒤 이 시간 안에 또 판이 늘어나는 읽기는 오인식으로 보고 잠시 보류합니다(빠른 게임은 2초 안팎 권장). 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="2"></div>
-          <div class="field"><div>알림 소리 크기<small>새 판 결과를 읽고 다음 판 확률이 갱신될 때 '띵동' 소리가 납니다. 소리는 <b>이 프로그램을 연 크롬 탭</b>에서 나며(탭 제목 옆에 스피커 표시가 뜹니다), 작은 창에서 나는 것이 아닙니다. 소리가 날 때 확률 칸 위에 "띵동" 표시가 같이 나타납니다. 소리가 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</small></div><div><input id="soundVol" type="number" min="0" max="100" step="10" value="80" style="width:76px"> <button class="small" id="btnSoundTest">소리 시험</button></div></div>
-          <div class="field"><div>세트로 저장할 판 수 범위 (최소)<small>결과표는 앞 판을 모두 보여 주므로, 테이블에 들어갔을 때 이미 <b>이 판 수 이상</b>이면 <b>그 자리에서 바로 저장</b>합니다(미완결 세트로 표시, 이후 더 긴 기록이 들어오면 자동 교체). 그래서 그 테이블에 더 머물지 않고 바로 다른 테이블로 옮겨도 됩니다. 이보다 짧게 끝난 세트는 저장하지 않고 '제외된 세트'로 셉니다.</small></div><input id="minLen" type="number" min="1" value="55">
-          </div>
-          <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
-          <div class="field"><div>캡처 저장 위치<small>📷 캡처 버튼으로 저장하는 이미지(인식 박스 안만)를 넣을 폴더입니다. 한 번 고르면 기억합니다. 크롬·엣지에서만 폴더 선택이 되고, 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small></div><div><button class="small" id="btnCapDir2" type="button">폴더 선택</button> <span id="capDirName2" class="tiny muted"></span></div></div>
-          <div class="field"><div>공용 데이터 사용<small>사이트에 올려 둔 모두의 데이터(공용)를 내 데이터와 합쳐서(중복 제외) 예측과 통계에 씁니다. 내 PC에 저장된 데이터는 바뀌지 않습니다.</small></div><select id="useShared"><option value="on">켬 (내 데이터 + 공용)</option><option value="off">끔 (내 데이터만)</option></select></div>
-          <div class="field"><div>자동 캡처<small><b>켬</b>: 세트가 위 "세트로 저장할 판 수 범위 (최소)"에서 정한 판 수(<span id="autoCapN">55</span>판)에 처음 도달하는 순간(이미 넘은 테이블에 들어온 경우는 들어온 즉시) 인식 박스를 자동으로 한 장 캡처해 저장합니다. 세트마다 한 번만 찍습니다. <b>끔</b>: 📷 캡처 버튼을 눌렀을 때만 저장합니다.</small></div><select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn">켬 (최소 판 수 이상 자동)</option></select></div>
-          <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
-        </div>
+      <details id="settingsBox" class="settings">
+        <summary>⚙ 설정 <span class="muted tiny">예측 · 저장 기준 · 캡처 · 데이터 · 인식/알림</span></summary>
+        <nav class="sgNav" aria-label="설정 바로가기">
+          <a href="#sgPredict">예측</a><a href="#sgSave">저장 기준</a><a href="#sgCapture">캡처</a><a href="#sgData">데이터</a><a href="#sgRead">인식·알림</a>
+        </nav>
+
+        <section class="sg" id="sgPredict">
+          <h3><span class="ico">📈</span>예측<small>다음 판 확률을 어떻게 계산할지</small></h3>
+          <div class="field"><div class="lb">예측 방식<small>기본은 "자동": 과거 데이터와 이 세트를 합쳐 계산하고, 처음부터 똑같은 저장 세트가 있으면 따라갈지 물어봅니다.</small>
+            <details class="more"><summary>자세히</summary><p>자동은 이론 확률에서 시작해 6매(직전 결과 흐름)와 본매(연속·줄 길이 모양)에서 실제로 나온 횟수만큼 단계별로 보정합니다. 과거 데이터가 없으면 이 세트의 앞부분만, 있으면 과거 데이터까지 함께 씁니다. 어느 방식이 더 잘 맞는지는 '예측 채점'으로 비교하세요.</p></details></div>
+            <select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
+          <div class="field"><div class="lb">일치 세트 확인 시작 판 수<small>이 판 수 이상에서 처음부터 똑같은 저장 세트를 찾으면 알려 줍니다(기본 20판). 짧은 일치는 우연이 많아 그 미만에서는 확인하지 않습니다.</small></div>
+            <div class="ctl2"><input id="replayMin" type="number" min="6" max="66" value="20" title="판"><select id="replayAuto"><option value="ask">찾으면 따라갈지 묻기</option><option value="auto">찾으면 자동으로 따라가기</option></select></div></div>
+          <div class="field"><div class="lb">보정 강도 (κ)<small>작을수록 데이터에 민감, 클수록 이론값을 더 믿습니다. 보통(60)을 권장합니다.</small></div>
+            <select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
+          <div class="field"><div class="lb">파생길 반영<small>큰눈이·작은길·바퀴벌레길을 계산에 넣습니다. 끄면 6매·본매만 씁니다.</small>
+            <details class="more"><summary>자세히</summary><p>켜면 6매·본매·파생길 세 관점을 같은 비중으로 합치고, 끄면 두 관점만 씁니다. 시뮬레이션에서는 파생길이 새 정보를 거의 더하지 않았으니, 채점 기록으로 비교해 보세요.</p></details></div>
+            <select id="useDerived"><option value="on" selected>켬</option><option value="off">끔</option></select></div>
+          <details class="adv"><summary>세부 설정 더 보기</summary>
+            <div class="field"><div class="lb">비교할 앞 판 수<small>"자동"은 지금까지 진행한 전체 판이 같은 세트를 찾고, 직접 지정하면 앞 N판(예: 6, 12, 18)만 비교합니다.</small></div>
+              <div class="ctl2"><select id="matchMode"><option value="auto">자동</option><option value="fixed">직접 지정</option></select><input id="matchLen" type="number" min="1" max="66" value="6"></div></div>
+            <div class="field"><div class="lb">예측을 시작할 판<small>이 판 수가 되기 전에는 지켜보기만 합니다.</small></div><input id="startAt" type="number" min="1" max="66" value="6"></div>
+            <div class="field"><div class="lb">확률을 보여 줄 최소 세트 수<small>일치하는 과거 세트가 이보다 적으면 이론 확률을 대신 보여 줍니다.</small></div><input id="minN" type="number" min="1" value="30"></div>
+          </details>
+        </section>
+
+        <section class="sg" id="sgSave">
+          <h3><span class="ico">💾</span>세트 저장 기준<small>어떤 세트를 데이터로 저장할지</small></h3>
+          <div class="field"><div class="lb">최소 판 수 (저장 시작)<small>세트가 이 판 수 이상이 되면 그 자리에서 바로 저장합니다(미완결 표시, 더 긴 기록이 들어오면 교체). 이보다 짧게 끝난 세트는 저장하지 않습니다.</small></div><input id="minLen" type="number" min="1" value="55"></div>
+          <div class="field"><div class="lb">완결 세트로 인정하는 판 수<small>표가 비워졌을 때 이 판 수 이상이면 완결, 짧으면 미완결로 표시합니다. 보통 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
+          <div class="field"><div class="lb">긴 세트 알림 판 수<small>이 판 수를 넘어도 저장은 계속합니다. 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
+        </section>
+
+        <section class="sg" id="sgCapture">
+          <h3><span class="ico">📷</span>캡처<small>인식 박스 안만 이미지로 저장</small></h3>
+          <div class="field"><div class="lb">저장 위치<small>캡처 이미지를 넣을 폴더입니다. 한 번 고르면 기억합니다(크롬·엣지). 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small><span id="capDirName2" class="dirName"></span></div>
+            <button class="small" id="btnCapDir2" type="button">폴더 선택</button></div>
+          <div class="field"><div class="lb">자동 캡처<small>켜면 아래 "캡처할 판 수"에 도달하는 순간 세트마다 한 장 자동으로 저장합니다. 끄면 📷 캡처 버튼을 누를 때만 저장합니다.</small></div>
+            <select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn">켬 (자동)</option></select></div>
+          <div class="field"><div class="lb">캡처할 판 수 (최소)<small>자동 캡처와 📷 버튼 초록색(✔) 표시의 기준입니다. 세트 저장 기준(최소 판 수)과 따로 정합니다. 이미 넘은 테이블에 들어오면 즉시 한 장 찍습니다.</small></div><input id="capMinLen" type="number" min="1" value="55"></div>
+        </section>
+
+        <section class="sg" id="sgData">
+          <h3><span class="ico">🗂</span>데이터<small>공용 데이터와 합쳐 쓰기</small></h3>
+          <div class="field"><div class="lb">공용 데이터 사용<small>사이트에 올려 둔 모두의 데이터를 내 데이터와 합쳐(중복 제외) 예측·통계에 씁니다. 내 PC의 데이터는 바뀌지 않습니다.</small></div>
+            <select id="useShared"><option value="on">켬 (내 데이터 + 공용)</option><option value="off">끔 (내 데이터만)</option></select></div>
+        </section>
+
+        <section class="sg" id="sgRead">
+          <h3><span class="ico">👁</span>인식 · 알림<small>화면 읽기와 소리</small></h3>
+          <div class="field"><div class="lb">표를 읽는 간격(초)<small>짧을수록 새 결과를 빨리 반영하지만 컴퓨터가 더 바빠집니다. 0.15초를 권장합니다.</small></div><input id="readGap" type="number" min="0.05" step="0.05" value="0.15"></div>
+          <div class="field"><div class="lb">한 판 최소 소요 시간(초)<small>이 시간 안에 판이 또 늘어나는 읽기는 오인식으로 보고 잠시 보류합니다. 빠른 게임은 2초 안팎, 0이면 끕니다.</small></div><input id="minHandSec" type="number" min="0" step="1" value="2"></div>
+          <div class="field"><div class="lb">알림 소리 크기<small>새 판을 읽고 확률이 갱신될 때 "띵동" 소리가 납니다(0이면 끔).</small>
+            <details class="more"><summary>자세히</summary><p>소리는 이 프로그램을 연 크롬 탭에서 나며(탭 제목 옆에 스피커 표시), 작은 창에서 나는 것이 아닙니다. 안 나면 탭 음소거와 컴퓨터 볼륨을 확인하세요.</p></details></div>
+            <div class="ctl2"><input id="soundVol" type="number" min="0" max="100" step="10" value="80"><button class="small" id="btnSoundTest">소리 시험</button></div></div>
+        </section>
+
+        <div class="sgFoot"><button class="small" id="btnSettingsReset" type="button">모든 설정을 기본값으로</button><span class="tiny muted">저장된 세트 데이터는 지워지지 않습니다.</span></div>
       </details>
 
       <details>
@@ -1032,7 +1089,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-11-30 22:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-01 00:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1046,8 +1103,9 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen"];
 let soundOn=true;
+const SETTING_DEFAULTS={}; for(const id of SETTING_IDS){ const e=document.getElementById(id); if(e) SETTING_DEFAULTS[id]=e.value; }
 function loadCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(cfgKey)||"{}");
@@ -1328,7 +1386,7 @@ function applyReading(rec, live=false){
   if(evs.some(e=>e.type==="reset"||e.type==="newshoe")) curMeta=null;
   if(tracker.cur.length>0 && !curMeta) curMeta={s:Date.now(), t:tableNameNow(), j:tracker.cur.length};
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; longWarned=false; replayState={mode:"none"}; replayAsk=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; autoCapDone=false; longWarned=false; replayState={mode:"none"}; replayAsk=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length>prevLen && evs.some(e=>e.type==="grow")) resolvePending();   // 한꺼번에 여러 칸 늘어도 첫 칸은 채점
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
@@ -1348,9 +1406,9 @@ function applyReading(rec, live=false){
   // 지금 세트가 처음으로 최소 판 수 이상이 되면 그 자리에서 바로 저장(미완결). 이미 55판 이상인 테이블에 들어온 경우도 마찬가지라
   // 실험자가 더 머물지 않고 바로 다른 테이블로 옮겨도 된다. 이후 더 긴 기록(또는 완결)이 들어오면 자동으로 교체된다.
   if(!longWarned && tracker.cur.length>warnLen){ longWarned=true; log(`${tracker.cur.length}판으로 ${warnLen}판을 넘었어요. 드문 경우지만 계속 기록하고 저장합니다.`); toast(`세트가 ${warnLen}판을 넘었어요. 계속 기록·저장합니다.`); }
+  if(!autoCapDone && $("autoCap").value==="on" && tracker.cur.length>=capMinNow()){ autoCapDone=true; captureBox(true); }   // 자동 캡처: 세트마다 '캡처할 판 수'에 처음 도달할 때 한 번
   if(!checkpointDone && tracker.cur.length>=tracker.minLen && tracker.cur.length<=tracker.maxLen){
     checkpointDone=true;
-    if($("autoCap").value==="on") captureBox(true);   // 자동 캡처: 세트마다 최소 판 수에 처음 도달할 때 한 번
     recordSeen(tracker.cur, nowMeta());
     if(tracker.addSet(tracker.cur,false)){
       saveSets(); countDiscard("savedIncomplete");
@@ -1436,7 +1494,7 @@ const discardKey="bac_discard_v1";
 let discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0};
 function loadDiscard(){ try{ const o=JSON.parse(localStorage.getItem(discardKey)||"null"); if(o) discard={short:0,long:0,switch:0,aborted:0,savedIncomplete:0,...o}; }catch(e){} }
 function countDiscard(reason){ discard[reason]=(discard[reason]||0)+1; try{ localStorage.setItem(discardKey, JSON.stringify(discard)); }catch(e){} }
-let checkpointDone=false, longWarned=false;
+let checkpointDone=false, longWarned=false, autoCapDone=false;
 let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
 function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
 function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
@@ -1567,13 +1625,13 @@ async function capDirReady(){
   if(!capDir) return false;
   try{ let p=await capDir.queryPermission({mode:"readwrite"}); if(p!=="granted") p=await capDir.requestPermission({mode:"readwrite"}); return p==="granted"; }catch(e){ return false; }
 }
+function capMinNow(){ return Number($("capMinLen").value)||55; }
 function renderAutoCapLabel(){
-  const n=Number($("minLen").value)||55, o=$("autoCapOn"), t=$("autoCapN");
-  if(o) o.textContent=`켬 (${n}판에 도달하면 자동, 세트마다 1장)`; if(t) t.textContent=n;
+  const o=$("autoCapOn"); if(o) o.textContent=`켬 (${capMinNow()}판에 도달하면 자동, 세트마다 1장)`;
 }
 function updateCapBtn(){
   try{ renderAutoCapLabel(); }catch(e){}
-  const n=tracker.cur.length, ok=tableOk && n>=(Number($("minLen").value)||55);
+  const n=tracker.cur.length, ok=tableOk && n>=capMinNow();
   const b=$("btnCap"); if(b){ b.textContent = tableOk && n ? `📷 캡처 · ${n}판${ok?" ✔":""}` : "📷 캡처"; b.classList.toggle("ok", ok); }
   try{ if(mini&&mini.el.cap) mini.el.cap.classList.toggle("on", ok); }catch(e){}
 }
@@ -1591,7 +1649,7 @@ async function captureBox(auto=false){
     if(!blob){ toast("캡처 이미지를 만들지 못했어요."); return; }
     const d=new Date(), z=v=>String(v).padStart(2,"0");
     const stamp=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
-    const n=tracker.cur.length, minL=Number($("minLen").value)||55;
+    const n=tracker.cur.length, minL=capMinNow();
     const tb=tableNameNow().replace(/[\\/:*?"<>|]/g,"").replace(/\s+/g,"-");
     const name=`캡처_${stamp}_${tableOk&&n?n+"판":"표미확인"}${tb?"_"+tb:""}.png`;
     let where="다운로드 폴더";
@@ -1800,6 +1858,11 @@ $("fileImg").addEventListener("change", e=>{
 });
 $("btnPause").addEventListener("click", togglePause);
 $("btnCap").addEventListener("click", captureBox);
+$("btnSettingsReset").addEventListener("click", ()=>{
+  if(!confirm("모든 설정을 기본값으로 되돌릴까요? (저장된 세트 데이터는 지워지지 않습니다)")) return;
+  for(const id of SETTING_IDS) if(id in SETTING_DEFAULTS) $(id).value=SETTING_DEFAULTS[id];
+  mergedCache=null; saveCfg(); render(); toast("설정을 기본값으로 되돌렸어요.");
+});
 $("btnReport").addEventListener("click", renderReport);
 $("btnReportSave").addEventListener("click", ()=>{ if(!lastReportText) return; const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lastReportText],{type:"text/plain;charset=utf-8"})); a.download=`연구리포트_${new Date().toISOString().slice(0,10)}.txt`; a.click(); });
 $("rpYes").addEventListener("click", ()=>replayChoose(true));
@@ -2018,7 +2081,7 @@ $("fileCsv").addEventListener("change", async e=>{
 });
 $("useShared").addEventListener("change",()=>{ mergedCache=null; });
 $("tableName").addEventListener("change",()=>{ if(curMeta) curMeta.t=tableNameNow(); try{ renderCapDir(); }catch(e){} });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -2320,7 +2383,7 @@ function renderData(){
   renderScoreTable();
   const mn2=Number($("minLen").value)||55, nInc=tracker.incomplete.size;
   const cl2=Number($("completeLen").value)||60;
-  $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}판 이상</b>(70판을 넘어도 상한 없음)이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 고급 설정에서 바꿉니다.`;
+  $("critTxt").innerHTML=`테이블의 결과표가 <b>${mn2}판 이상</b>이면 그 자리에서 바로 <b>미완결 세트</b>로 저장합니다(그 테이블에 더 머물 필요가 없음). 결과표가 비워질 때 판 수가 <b>${cl2}판 이상</b>(70판을 넘어도 상한 없음)이면 <b>완결 세트</b>로 바뀌고, ${mn2}~${cl2-1}판이면 표가 사라진 것일 수 있어 미완결로 둡니다. ${mn2}판 미만이면 저장하지 않습니다. 설정은 '실시간 기록' 탭의 설정에서 바꿉니다.`;
   const dr=[["short","결과표는 비워졌지만 너무 짧음",`${mn2}판 미만. 세트 도중에 표가 잘못 비워진 것으로 봄`],["switch",`다른 테이블로 옮김 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기"],["aborted",`도중에 창을 닫음·새로고침 (${mn2}판 미만)`,"충분히 진행되지 않아 폐기(예측 성적은 세트별 기록에 보관)"]];
   $("discardTable").innerHTML='<thead><tr><th>제외 이유</th><th>건수</th><th class="note">설명</th></tr></thead><tbody>'+dr.map(([k,l,d])=>`<tr><td>${l}</td><td>${discard[k]||0}</td><td style="text-align:left" class="muted">${d}</td></tr>`).join("")+`<tr><td>미완결로 저장한 횟수 (${mn2}판 이상, 이후 완결 세트로 교체될 수 있음)</td><td>${discard.savedIncomplete||0}</td><td style="text-align:left" class="muted">같은 세트의 더 긴 기록이 들어오면 자동으로 교체됩니다</td></tr><tr style="font-weight:700"><td>저장된 세트 합계</td><td>${sets.length}</td><td style="text-align:left" class="muted">완결 ${sets.length-nInc} + 미완결 ${nInc}</td></tr></tbody>`;
   const dist={}; for(const q of sets) dist[q.length]=(dist[q.length]||0)+1;
