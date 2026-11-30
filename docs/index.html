@@ -311,7 +311,7 @@
           <div class="field"><div>완결 세트로 인정하는 최소 판 수<small>결과표가 비워졌을 때 이 판 수 이상이면 <b>완결</b>, 그보다 짧으면(예: 58판에서 표가 사라짐) 테이블을 떠나서 표가 안 보이게 된 것일 수 있으므로 <b>미완결</b>로 표시합니다. 한 세트가 보통 60~67판이라 60을 권장합니다.</small></div><input id="completeLen" type="number" min="1" value="60"></div>
           <div class="field"><div>캡처 저장 위치<small>📷 캡처 버튼으로 저장하는 이미지(인식 박스 안만)를 넣을 폴더입니다. 한 번 고르면 기억합니다. 크롬·엣지에서만 폴더 선택이 되고, 그 외 브라우저는 다운로드 폴더에 저장됩니다.</small></div><div><button class="small" id="btnCapDir2" type="button">폴더 선택</button> <span id="capDirName2" class="tiny muted"></span></div></div>
           <div class="field"><div>공용 데이터 사용<small>사이트에 올려 둔 모두의 데이터(공용)를 내 데이터와 합쳐서(중복 제외) 예측과 통계에 씁니다. 내 PC에 저장된 데이터는 바뀌지 않습니다.</small></div><select id="useShared"><option value="on">켬 (내 데이터 + 공용)</option><option value="off">끔 (내 데이터만)</option></select></div>
-          <div class="field"><div>자동 캡처<small><b>켬</b>: 세트가 최소 판 수(기본 55판)에 처음 도달하는 순간(이미 넘은 테이블에 들어온 경우는 들어온 즉시) 인식 박스를 자동으로 한 장 캡처해 저장합니다. 세트마다 한 번만 찍습니다. <b>끔</b>: 📷 캡처 버튼을 눌렀을 때만 저장합니다.</small></div><select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on">켬 (55판 이상 자동)</option></select></div>
+          <div class="field"><div>자동 캡처<small><b>켬</b>: 세트가 위 "세트로 저장할 판 수 범위 (최소)"에서 정한 판 수(<span id="autoCapN">55</span>판)에 처음 도달하는 순간(이미 넘은 테이블에 들어온 경우는 들어온 즉시) 인식 박스를 자동으로 한 장 캡처해 저장합니다. 세트마다 한 번만 찍습니다. <b>끔</b>: 📷 캡처 버튼을 눌렀을 때만 저장합니다.</small></div><select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn">켬 (최소 판 수 이상 자동)</option></select></div>
           <div class="field"><div>긴 세트 알림 판 수<small>세트가 이 판 수를 넘어도 <b>저장은 계속</b>합니다. 아주 드문 경우라(또는 결과표가 안 비워진 채 다른 세트가 이어 붙었을 수 있어) 알림만 한 번 띄웁니다.</small></div><input id="maxLen" type="number" min="1" value="70"></div>
         </div>
       </details>
@@ -1032,7 +1032,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-11-29 17:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-11-30 22:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1567,7 +1567,12 @@ async function capDirReady(){
   if(!capDir) return false;
   try{ let p=await capDir.queryPermission({mode:"readwrite"}); if(p!=="granted") p=await capDir.requestPermission({mode:"readwrite"}); return p==="granted"; }catch(e){ return false; }
 }
+function renderAutoCapLabel(){
+  const n=Number($("minLen").value)||55, o=$("autoCapOn"), t=$("autoCapN");
+  if(o) o.textContent=`켬 (${n}판에 도달하면 자동, 세트마다 1장)`; if(t) t.textContent=n;
+}
 function updateCapBtn(){
+  try{ renderAutoCapLabel(); }catch(e){}
   const n=tracker.cur.length, ok=tableOk && n>=(Number($("minLen").value)||55);
   const b=$("btnCap"); if(b){ b.textContent = tableOk && n ? `📷 캡처 · ${n}판${ok?" ✔":""}` : "📷 캡처"; b.classList.toggle("ok", ok); }
   try{ if(mini&&mini.el.cap) mini.el.cap.classList.toggle("on", ok); }catch(e){}
