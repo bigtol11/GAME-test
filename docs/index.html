@@ -370,7 +370,7 @@
             <div class="ctl2"><input id="soundVol" type="number" min="0" max="100" step="10" value="80"><button class="small" id="btnSoundTest">소리 시험</button></div></div>
         </section>
 
-        <div class="sgFoot"><button class="small" id="btnSettingsReset" type="button">모든 설정을 기본값으로</button><span class="tiny muted">저장된 세트 데이터는 지워지지 않습니다.</span></div>
+        <div class="sgFoot"><button class="small" id="btnSettingsReset" type="button">모든 설정을 기본값으로</button><span class="tiny muted">저장된 세트 데이터는 지워지지 않습니다.</span><span class="tiny" id="settingsSaved" style="margin-left:auto;color:var(--ok);font-weight:600" aria-live="polite">설정은 바꾸는 즉시 자동 저장돼요</span></div>
       </details>
 
       <details>
@@ -1089,7 +1089,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-01 00:40";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-01 09:20";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -2081,6 +2081,12 @@ $("fileCsv").addEventListener("change", async e=>{
   log(`CSV ${files.length}개 불러옴: ${added}세트 추가 · 이미 있음 ${dup} · 형식 오류 ${bad}줄 무시`); toast(`${files.length}개 파일에서 ${added}세트를 추가했어요 (중복 ${dup}개 제외)`); render();
 });
 $("useShared").addEventListener("change",()=>{ mergedCache=null; });
+let savedFlashTimer=null;
+document.getElementById("settingsBox").addEventListener("change", e=>{
+  if(!e.target||!e.target.id||!SETTING_IDS.includes(e.target.id)) return;
+  const el=$("settingsSaved"); if(!el) return; el.textContent="✓ 저장됨"; clearTimeout(savedFlashTimer);
+  savedFlashTimer=setTimeout(()=>{ el.textContent="설정은 바꾸는 즉시 자동 저장돼요"; },2200);
+});
 $("tableName").addEventListener("change",()=>{ if(curMeta) curMeta.t=tableNameNow(); try{ renderCapDir(); }catch(e){} });
 for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
