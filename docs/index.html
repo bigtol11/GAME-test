@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>바카라 결과 연구 도구</title>
+<title>BRRR Project · Baccarat Result Randomness Research</title>
 <style>
   :root{
     --bg:#f3f4f6; --panel:#ffffff; --ink:#1a2030; --muted:#5f6b7e; --line:#d8dce4; --soft:#eef0f4;
@@ -30,6 +30,10 @@
        padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .wrap{max-width:1240px;margin:0 auto;padding-block:14px 28px}
   h1{font-size:18px;margin:0}
+  h1.brand{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;line-height:1.2}
+  .brandMark{font-size:24px;font-weight:800;letter-spacing:.14em;color:var(--ink)}
+  .brandWord{font-size:15px;font-weight:300;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
+  .brandSub{flex-basis:100%;font-size:11px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);opacity:.85}
   h2{font-size:15px;margin:0 0 10px}
   button,.btn{font:inherit;min-height:42px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
   button:hover,.btn:hover{border-color:var(--accent)}
@@ -231,7 +235,7 @@
 <div class="wrap">
 
   <div class="top">
-    <h1>바카라 결과 연구 도구 <span id="appVer" class="tiny muted" style="font-weight:400;margin-left:6px" title="화면이 예전 모습이면 Ctrl+F5(또는 Ctrl+Shift+R)로 새로고침하세요"></span></h1>
+    <h1 class="brand"><span class="brandMark">BRRR</span><span class="brandWord">Project</span><span class="brandSub">Baccarat Result Randomness Research</span> <span id="appVer" class="tiny muted" style="font-weight:400;margin-left:6px" title="화면이 예전 모습이면 Ctrl+F5(또는 Ctrl+Shift+R)로 새로고침하세요"></span></h1>
     <ol class="steps" id="steps" aria-label="진행 단계">
       <li id="st1" class="now"><b>1</b>게임 화면 선택</li>
       <li id="st2"><b>2</b>표 위치 맞추기</li>
@@ -1089,7 +1093,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-01 10:05";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-01 10:40";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
