@@ -262,7 +262,7 @@
     <section>
       <div class="card">
         <h2>게임 화면과 결과표 위치</h2>
-        <div class="field" style="margin:6px 0 10px"><div>테이블 이름<small>지금 보고 있는 테이블의 이름(예: 코리안 스피드 바카라 A)을 적어 두면, 저장되는 세트마다 <b>테이블·시각</b>이 함께 기록됩니다. 같은 게임을 두 사람이 기록한 것과 사이트가 세트를 재사용한 것을 구분하는 데 꼭 필요합니다. 테이블을 옮기면 바꿔 주세요.</small></div><input id="tableName" type="text" maxlength="60" placeholder="예: 코리안 스피드 바카라 A" style="min-width:220px"></div>
+        <div class="field" style="margin:6px 0 10px"><div>테이블 이름 <span class="tiny muted">(선택)</span><small>비워 두셔도 됩니다. 이름 없이도 세트와 저장 시각은 그대로 기록되고, 적어 두면 같은 게임의 이중 기록을 구분하는 정확도가 조금 더 올라갑니다.</small></div><input id="tableName" type="text" maxlength="60" placeholder="예: 코리안 스피드 바카라 A" style="min-width:220px"></div>
         <div id="stage">
           <canvas id="view" width="960" height="540"></canvas>
           <div id="box" tabindex="0" role="group" aria-label="결과표 인식 구간. 방향키로 이동, Shift+방향키로 10픽셀씩 이동, Ctrl+방향키로 크기 조절">
@@ -1089,7 +1089,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-01 09:20";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-01 10:05";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
