@@ -91,6 +91,19 @@
   details + details,.card + details{margin-top:14px}
   summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:revert}
   details > div{padding:0 0 14px}
+  /* --- 구간 일치 알림: 눈에 확 띄는 배너 --- */
+  .segBox{margin:0 0 12px;padding:14px 16px;border:2px solid #f59f00;border-radius:12px;background:linear-gradient(180deg,#fff4d6,#ffe9ad);color:#3a2a00;box-shadow:0 4px 18px rgba(245,159,0,.35);animation:segPulse 1.6s ease-in-out 3}
+  .segBox .segHead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .segBox .segIcon{font-size:26px}
+  .segBox .segTitle{font-size:18px;font-weight:800}
+  .segBox .segText{font-size:14.5px;line-height:1.55;margin-bottom:10px}
+  .segBox .segText b{font-weight:800}
+  .segBox .segBtns button{min-height:40px;font-size:14.5px}
+  .segBox .segBtns button.primary{background:#e67700;color:#fff;border-color:#c25f00;font-weight:700}
+  .segBox.follow .segBtns button.primary{background:#2b9a57;border-color:#1f7a45}
+  .segBox.follow{background:linear-gradient(180deg,#e6f7ec,#cdeed9);border-color:#2b9a57;color:#0d3b1f;box-shadow:0 4px 18px rgba(43,154,87,.28);animation:none}
+  @keyframes segPulse{0%,100%{box-shadow:0 4px 18px rgba(245,159,0,.35)}50%{box-shadow:0 0 0 6px rgba(245,159,0,.35)}}
+  @media (prefers-reduced-motion:reduce){.segBox{animation:none}}
   /* --- 설정 화면 --- */
   details.settings{padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
   details.settings > summary{padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer;display:flex;gap:10px;align-items:baseline;list-style:none}
@@ -330,6 +343,7 @@
             <select id="predMode"><option value="auto">자동 (추천) — 과거 데이터 + 이 세트</option><option value="inset">이 세트만</option><option value="past">앞부분이 같은 세트 (이전 방식)</option></select></div>
           <div class="field"><div class="lb">일치 세트 확인 시작 판 수<small>이 판 수 이상에서 처음부터 똑같은 저장 세트를 찾으면 알려 줍니다(기본 20판). 짧은 일치는 우연이 많아 그 미만에서는 확인하지 않습니다.</small></div>
             <div class="ctl2"><input id="replayMin" type="number" min="6" max="66" value="20" title="판"><select id="replayAuto"><option value="ask">찾으면 따라갈지 묻기</option><option value="auto">찾으면 자동으로 따라가기</option></select></div></div>
+          <div class="field"><div class="lb">구간 일치 확인 판 수<small>지금 세트의 <b>최근 이 판 수</b>가 저장된 세트의 <b>어느 위치든</b> 똑같으면 알려 줍니다(기본 20판). 짧은 일치는 우연이 흔해서, 우연 기대 개수가 0.5 미만일 때만 알립니다. 실제 게임 예측에만 쓰는 값입니다.</small></div><input id="segMin" type="number" min="10" max="66" value="20"></div>
           <div class="field"><div class="lb">보정 강도 (κ)<small>작을수록 데이터에 민감, 클수록 이론값을 더 믿습니다. 보통(60)을 권장합니다.</small></div>
             <select id="insetStrength"><option value="120">약함 (κ=120, 아주 안정적)</option><option value="60" selected>보통 (κ=60)</option><option value="20">강함 (κ=20, 민감)</option></select></div>
           <div class="field"><div class="lb">파생길 반영<small>큰눈이·작은길·바퀴벌레길을 계산에 넣습니다. 끄면 6매·본매만 씁니다.</small>
@@ -399,6 +413,7 @@
           <div class="tiny muted" id="ageInfo"></div>
           <div class="tiny muted hide-mini" id="perfInfo"></div>
 
+          <div id="segBox" class="segBox" hidden role="alert"><div class="segHead"><span class="segIcon">🔎</span><span id="segTitle" class="segTitle"></span></div><div id="segText" class="segText"></div><div class="segBtns"><button class="primary" id="segYes">▶ 이 일치를 따라가기</button> <button id="segNo">무시</button></div></div>
           <div id="replayAsk" class="banner warn" hidden style="margin-bottom:10px"><div id="replayAskText" style="margin-bottom:8px"></div><button class="primary small" id="rpYes">따라가기</button> <button class="small" id="rpNo">이번 세트는 무시</button></div>
           <div id="hero">
             <div class="heroHead"><b id="heroNo">다음 판 확률</b><span class="dingTag" id="dingTag" aria-hidden="true">띵동</span><span class="muted tiny" id="modeInfo"></span></div>
@@ -1026,7 +1041,7 @@ function recognize(imgData, opts={}){
  * 3. 세트 추적기: 읽은 결과표 -> 현재 세트 / 저장할 세트
  * =================================================================== */
 class Tracker{
-  constructor({minLen=55,maxLen=Infinity,completeLen=60}={}){ this.minLen=minLen; this.maxLen=maxLen; this.completeLen=completeLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); this.incomplete=new Set(); }
+  constructor({minLen=55,maxLen=Infinity,completeLen=60}={}){ this.minLen=minLen; this.maxLen=maxLen; this.completeLen=completeLen; this.cur=""; this.cand=null; this.candN=0; this.sets=[]; this.known=new Set(); this.incomplete=new Set(); this.ver=0; }
   // complete=false: 도중에 끝났지만 충분히 진행된 세트(미완결). 같은 세트의 일부는 중복으로 세지 않는다.
   addSet(s, complete=true){
     if(!s) return false;
@@ -1034,9 +1049,9 @@ class Tracker{
     // 같은 세트를 55판·60판처럼 여러 번 저장/캡처한 경우: 40판 이상이 앞부분까지 정확히 같으면 같은 세트이므로 더 긴 쪽만 남긴다
     for(const t of [...this.sets]) if(t.length>=40 && s.length>t.length && s.startsWith(t)){ if(!this.incomplete.has(t)) complete=true; this.removeSet(t); }
     for(const t of this.sets) if(t.length>s.length && s.length>=40 && t.startsWith(s)) return false;   // 이미 더 긴 세트가 있으면 저장하지 않음
-    this.known.add(s); this.sets.push(s); if(!complete) this.incomplete.add(s); return true;
+    this.known.add(s); this.sets.push(s); if(!complete) this.incomplete.add(s); this.ver++; return true;
   }
-  removeSet(t){ const i=this.sets.indexOf(t); if(i>=0) this.sets.splice(i,1); this.known.delete(t); this.incomplete.delete(t); }
+  removeSet(t){ const i=this.sets.indexOf(t); if(i>=0) this.sets.splice(i,1); this.known.delete(t); this.incomplete.delete(t); this.ver++; }
   _finish(events){
     if(this.cur.length>=this.minLen && this.cur.length<=this.maxLen){
       const complete=this.cur.length>=this.completeLen;   // 표가 비워졌어도 이보다 짧으면 표가 사라진 것일 수 있어 미완결
@@ -1093,7 +1108,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-02 10:00";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-03 12:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1107,7 +1122,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin"];
 let soundOn=true;
 const SETTING_DEFAULTS={}; for(const id of SETTING_IDS){ const e=document.getElementById(id); if(e) SETTING_DEFAULTS[id]=e.value; }
 function loadCfg(){
@@ -1170,7 +1185,7 @@ function metaFromCols(g){   // g: {start,end,table,joined,extra} 문자열들
   return {s,e,t:cleanName(g.table),j:g.joined===""||g.joined==null?0:Number(g.joined)||0,x};
 }
 /* --- 공용 데이터: 사이트(docs/data/shared_sets.csv)에 올려 둔 모두의 합친 세트. 내 데이터와 합쳐서(중복 제외) 예측·통계에 쓴다 --- */
-let sharedSets=[], sharedInfo={state:"loading", n:0, note:""}, mergedCache=null, mergedLen=-1;
+let sharedSets=[], sharedInfo={state:"loading", n:0, note:""}, mergedCache=null, mergedLen="";
 function parseSharedCsv(text){
   const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(l=>l.trim()); if(!lines.length) return [];
   const head=lines[0].split(",").map(x=>x.trim().toLowerCase()); let ci=head.indexOf("sequence"); const hasHead=ci>=0; if(!hasHead) ci=0;
@@ -1203,8 +1218,9 @@ function mergeUnique(lists){
   return all.filter(q=>!drop.has(q));
 }
 function allSets(){
-  if(mergedCache && mergedLen===tracker.sets.length) return mergedCache;
-  mergedLen=tracker.sets.length;
+  const vk=tracker.sets.length+":"+tracker.ver;
+  if(mergedCache && mergedLen===vk) return mergedCache;
+  mergedLen=vk;
   const useS = $("useShared") && $("useShared").value!=="off";
   return mergedCache = useS && sharedSets.length ? mergeUnique([tracker.sets, sharedSets]) : mergeUnique([tracker.sets]);
 }
@@ -1391,7 +1407,7 @@ function applyReading(rec, live=false){
   if(evs.some(e=>e.type==="reset"||e.type==="newshoe")) curMeta=null;
   if(tracker.cur.length>0 && !curMeta) curMeta={s:Date.now(), t:tableNameNow(), j:tracker.cur.length};
   if(prevLen===0 && tracker.cur.length>0){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; curTally=newTally(); }
-  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; autoCapDone=false; longWarned=false; replayState={mode:"none"}; replayAsk=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
+  for(const e of evs){ if(e.type==="reset"||e.type==="newshoe"){ finalizeSet(prevLen, e.reason==="switch"); marks=[]; pending=null; checkpointDone=false; autoCapDone=false; longWarned=false; replayState={mode:"none"}; replayAsk=null; segState={mode:"none"}; segBox=null; if(e.type==="newshoe"){ setStartTs=Date.now(); firstSeenLen=tracker.cur.length; } } else if(e.type==="correct"){ marks.length=Math.min(marks.length,tracker.cur.length); pending=null; } }
   if(pending && prevLen===pending.len && tracker.cur.length>prevLen && evs.some(e=>e.type==="grow")) resolvePending();   // 한꺼번에 여러 칸 늘어도 첫 칸은 채점
   if(soundOn && prevLen>0 && evs.some(e=>e.type==="grow") && tracker.cur.length>prevLen && tracker.cur.length-prevLen<=3 && tracker.cur.length>=(Number($("startAt").value)||6)) ding();
   for(const e of evs){
@@ -1480,14 +1496,46 @@ function updateGuide(){
 const pct=v=>(v*100).toFixed(1)+"%";
 /* --- 예측 채점: 화면에 나온 확률의 높은 쪽(P/B)을 예측으로 보고 실제 결과와 비교 --- */
 const scoreKey="bac_score_v1";
-function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z(), replay:z()}; }
+function emptyScore(){ const z=()=>({hit:0,miss:0,tie:0}); return {match:z(), pattern:z(), inset:z(), bayes:z(), solo:z(), theory:z(), replay:z(), segment:z()}; }
 let score=emptyScore(), pending=null, marks=[];
-let replayState={mode:"none"}, replayAsk=null;   // mode: none | ask(일치 세트 발견, 사용자 선택 대기) | follow | ignore
+let replayState={mode:"none"}, replayAsk=null, segState={mode:"none"}, segBox=null;   // mode: none | ask(일치 세트 발견, 사용자 선택 대기) | follow | ignore
 function replayChoose(follow){
   if(replayState.mode!=="ask") return;
   replayState.mode = follow ? "follow" : "ignore"; replayAsk=null;
   log(follow ? "일치 세트를 따라가기로 했어요" : "일치 세트 안내를 이번 세트에서는 무시해요");
   try{ render(); }catch(e){ reportError(e); }
+}
+/* --- 구간 일치 추적: 지금 세트의 '최근 L판'이 저장된 세트의 어느 위치든 똑같은지 찾는다 --- */
+function segmentMatches(cur, sets, L){
+  const suf=cur.slice(-L), counts={B:0,P:0,T:0}, items=[]; let positions=0;
+  for(let si=0;si<sets.length;si++){
+    const q=sets[si]; positions+=Math.max(0,q.length-L+1);
+    if(q.startsWith(cur)) continue;                 // 처음부터 일치는 '세트 일치 추적'이 담당
+    let i=q.indexOf(suf);
+    while(i!==-1){
+      if(i+L<q.length){
+        let k=L; while(k<cur.length && i+L-1-k>=0 && q[i+L-1-k]===cur[cur.length-1-k]) k++;   // 더 앞쪽까지 몇 판이 같은지
+        const nx=q[i+L]; counts[nx]++; items.push({si, pos:i+1, len:k, next:nx});
+      }
+      i=q.indexOf(suf,i+1);
+    }
+  }
+  let lp=0; for(const ch of suf) lp+=Math.log(THEORY[ch]);
+  return {m:items.length, counts, items, exp:positions*Math.exp(lp), L};
+}
+function segChoose(a){   // 'follow' | 'ignore' | 'stop'
+  if(a==="follow"&&segState.mode==="ask"){ segState.mode="follow"; log("구간 일치를 따라가기로 했어요"); }
+  else if(a==="ignore"&&segState.mode==="ask"){ segState.mode="ignore"; segBox=null; log("구간 일치 안내를 이번 세트에서는 무시해요"); }
+  else if(a==="stop"&&segState.mode==="follow"){ segState.mode="ignore"; segBox=null; log("구간 일치 따라가기를 멈췄어요"); }
+  else return;
+  try{ render(); }catch(e){ reportError(e); }
+}
+function renderSegBox(){
+  const b=$("segBox"); if(!b) return;
+  b.hidden=!segBox; if(!segBox) return;
+  b.classList.toggle("follow", segBox.kind==="follow");
+  $("segTitle").textContent=segBox.title; $("segText").innerHTML=segBox.html;
+  $("segYes").hidden=segBox.kind!=="ask"; $("segNo").textContent=segBox.kind==="ask"?"무시":"■ 그만 따라가기";
 }
 function renderReplayAsk(){
   const b=$("replayAsk"); if(b){ b.hidden=!replayAsk; if(replayAsk) $("replayAskText").textContent=replayAsk.text; }
@@ -1503,7 +1551,7 @@ let checkpointDone=false, longWarned=false, autoCapDone=false;
 let curTally=newTally(), setStartTs=null, firstSeenLen=null, setLog=[], lastSetEntry=null;
 function loadLog(){ try{ const a=JSON.parse(localStorage.getItem(logKey)||"[]"); if(Array.isArray(a)) setLog=a; }catch(e){} lastSetEntry=setLog[0]||null; }
 function saveLog(){ try{ localStorage.setItem(logKey, JSON.stringify(setLog)); }catch(e){} }
-const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱", replay:"세트 일치(재사용 가설)"};
+const BASIS_LABEL={bayes:"종합(과거 데이터 포함)", solo:"종합(이 세트만)", match:"앞부분 일치 세트", pattern:"직전 패턴", theory:"기본값(이론)", inset:"이전 휴리스틱", replay:"세트 일치(재사용 가설)", segment:"구간 일치(일부 재사용 가설)"};
 function dominantBasis(by){ let best=null,bn=-1; for(const k in by) if(by[k]>bn){ bn=by[k]; best=k; } return best; }
 function fmtTime(ts){ const d=new Date(ts), z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 function finalizeSet(hands, aborted=false){
@@ -1527,7 +1575,7 @@ function renderLastSet(){
   el.innerHTML=`<div class="hd"><b>방금 끝난 세트 결과</b><span class="muted tiny">${fmtTime(e.end)}</span></div>`+
     `<div class="ln"><span>${e.hands}판 · 예측 ${e.hit+e.miss+e.tie}판${e.partial?` <span class="tag warn">부분 기록</span>`:""}</span><span>맞춤 <b>${e.hit}</b> · 틀림 <b>${e.miss}</b> · 무 ${e.tie}${r.rate!==null?` → <b>${r.text}</b>`:""} <span class="tag ${r.cls}">${r.tag}</span></span></div>`;
 }
-function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo","replay"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
+function loadScore(){ try{ const o=JSON.parse(localStorage.getItem(scoreKey)||"null"); if(o&&o.match&&o.pattern&&o.theory){ for(const k of ["inset","bayes","solo","replay","segment"]) o[k]=o[k]||{hit:0,miss:0,tie:0}; score=o; } }catch(e){} }
 function saveScore(){ try{ localStorage.setItem(scoreKey, JSON.stringify(score)); }catch(e){} }
 function sumScore(...ks){ const t={hit:0,miss:0,tie:0}; for(const k of ks){ t.hit+=score[k].hit; t.miss+=score[k].miss; t.tie+=score[k].tie; } return t; }
 function rateInfo(t){
@@ -1546,11 +1594,11 @@ function scoreLine(label,t){
 function renderScore(){
   const el=$("score"); if(!el) return;
   el.innerHTML=`<div class="hd"><b>예측 채점</b><span class="muted tiny">무작위 기대 약 50%</span></div>`+
-    scoreLine("종합 · 과거 데이터 포함", sumScore("bayes"))+scoreLine("종합 · 이 세트만", sumScore("solo"))+scoreLine("앞부분 일치 세트", sumScore("match","pattern"))+scoreLine("세트 일치(재사용 가설)", sumScore("replay"))+scoreLine("기본값(이론)", sumScore("theory"));
+    scoreLine("종합 · 과거 데이터 포함", sumScore("bayes"))+scoreLine("종합 · 이 세트만", sumScore("solo"))+scoreLine("앞부분 일치 세트", sumScore("match","pattern"))+scoreLine("세트 일치(재사용 가설)", sumScore("replay"))+scoreLine("구간 일치(일부 재사용 가설)", sumScore("segment"))+scoreLine("기본값(이론)", sumScore("theory"));
 }
 function renderScoreTable(){
   const el=$("scoreTable"); if(!el) return;
-  const rows=[["종합(6매+본매 베이즈 보정) · 과거 30세트 이상 포함",sumScore("bayes")],["종합(6매+본매 베이즈 보정) · 이 세트만/과거 30세트 미만",sumScore("solo")],["앞부분이 같은 과거 세트 (이전 방식)",sumScore("match")],["직전 패턴 (이전 방식)",sumScore("pattern")],["세트 일치 추적 (재사용 가설, 일치 세트가 있을 때만)",sumScore("replay")],["이전 휴리스틱(이 세트 흐름, 폐기)",sumScore("inset")],["기본값(이론) — 항상 뱅커",sumScore("theory")]];
+  const rows=[["종합(6매+본매 베이즈 보정) · 과거 30세트 이상 포함",sumScore("bayes")],["종합(6매+본매 베이즈 보정) · 이 세트만/과거 30세트 미만",sumScore("solo")],["앞부분이 같은 과거 세트 (이전 방식)",sumScore("match")],["직전 패턴 (이전 방식)",sumScore("pattern")],["세트 일치 추적 (재사용 가설, 일치 세트가 있을 때만)",sumScore("replay")],["구간 일치 추적 (일부 재사용 가설, 일치 구간이 있을 때만)",sumScore("segment")],["이전 휴리스틱(이 세트 흐름, 폐기)",sumScore("inset")],["기본값(이론) — 항상 뱅커",sumScore("theory")]];
   let h='<table><thead><tr><th>기준</th><th>맞춤</th><th>틀림</th><th>무</th><th>적중률</th><th>판정</th></tr></thead><tbody>';
   for(const [l,t] of rows){ const r=rateInfo(t); h+=`<tr><td>${l}</td><td>${t.hit}</td><td>${t.miss}</td><td>${t.tie}</td><td>${r.text}</td><td>${r.tag}</td></tr>`; }
   el.innerHTML=h+"</tbody></table>";
@@ -1675,7 +1723,7 @@ function pTwo(z){   // 정규분포 양측 p값 (erfc 근사)
   return t*Math.exp(-x*x-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));
 }
 function renderStandby(){
-  replayAsk=null; try{ renderReplayAsk(); }catch(e){}
+  replayAsk=null; segBox=null; try{ renderReplayAsk(); renderSegBox(); }catch(e){}
   $("curCount").textContent="-";
   fillPlate($("plate"), "", 11, true);
   renderRoad(""); renderDerived("");
@@ -1707,7 +1755,7 @@ function render(){
     $("modeInfo").textContent="";
     $("pcP").textContent=$("pcB").textContent=$("pcT").textContent="-";
     setLead(null); $("spP").style.width=$("spB").style.width="50%"; $("splitTxt").textContent="";
-    pending=null; miniState={observing:true, need:pr.need}; replayAsk=null; renderReplayAsk();
+    pending=null; miniState={observing:true, need:pr.need}; replayAsk=null; segBox=null; renderReplayAsk(); renderSegBox();
     note("info", cur.length ? `${pr.need}판이 되면 확률을 보여 드려요. (지금 ${cur.length}판)` : "게임 화면에서 결과가 읽히면 여기에 다음 판 확률이 표시됩니다.");
     $("verdict").textContent="";
   }else{
@@ -1759,7 +1807,44 @@ function render(){
         } else { basis=`일치 세트 안내를 무시하는 중(이번 세트) → 자동 방식: `+basis; }
       }
     }
-    renderReplayAsk();
+    // ---- 구간 일치 추적(세트 일치가 없을 때): 최근 L판이 저장된 세트의 어느 위치와 같은가 ----
+    segBox=null;
+    if(mode==="auto" && basisKey!=="replay" && !replayAsk){
+      const L=Math.max(10,Number($("segMin").value)||20), auto=$("replayAuto").value==="auto";
+      if(cur.length>=L){
+        const sg=memoCall("seg", sets, `${cur}|${L}`, ()=>segmentMatches(cur,sets,L)), ex=sg.exp<0.01?"0.01곳 미만":sg.exp.toFixed(2)+"곳";
+        const usable=sg.m>0 && sg.exp<0.5;      // 우연으로도 흔한 짧은 일치는 알리지 않음
+        if(!usable){
+          if(segState.mode==="follow"){ segState={mode:"none"}; toast("구간 일치가 끊겼어요. 자동 방식으로 돌아갑니다."); log("구간 일치 추적 종료(일치 없음)"); }
+          else if(segState.mode==="ask") segState={mode:"none"};
+          basis=(sg.m>0?`최근 ${L}판과 같은 구간 ${sg.m}곳(우연으로도 흔한 수준, 우연 기대 ${ex}) → 참고만`:`최근 ${L}판과 같은 구간 없음(우연 기대 ${ex})`)+" · 자동 방식: "+basis;
+        } else {
+          const c=sg.counts, top=["P","B","T"].reduce((a,k)=>c[k]>c[a]?k:a,"B"), tie=(c.P===c.B&&c.P>0);
+          const nSets=new Set(sg.items.map(x=>x.si)).size, maxLen=Math.max(...sg.items.map(x=>x.len));
+          const pm=sg.items.slice().sort((a,b)=>b.len-a.len), best=pm[0];
+          const strong=sg.exp<0.01, tag=strong?"우연일 가능성이 거의 없는 강한 일치":"우연일 수도 있는 일치(주의)";
+          if(segState.mode==="none"){
+            if(auto) segState.mode="follow";
+            else { segState.mode="ask"; if(soundOn) ding(); toast(`구간 일치 발견! 최근 ${L}판이 저장된 세트 ${nSets}곳과 같아요. 따라갈지 선택하세요.`); log(`구간 일치 발견: ${sg.m}곳(${nSets}세트), 최근 ${L}판, 우연 기대 ${ex}`); }
+          }
+          const res=[c.P?`<b style="color:var(--P)">P ${c.P}번</b>`:"",c.B?`<b style="color:var(--B)">B ${c.B}번</b>`:"",c.T?`<b style="color:var(--T)">T ${c.T}번</b>`:""].filter(Boolean).join(" · ");
+          const nxtTxt=tie?"P와 B가 같은 수":`<b>${NAMES[top]}(${top})</b>`;
+          const detail=`최근 <b>${L}판</b>이 저장된 세트 <b>${nSets}개</b>(${sg.m}곳)의 한 구간과 똑같아요${maxLen>L?` (가장 길게는 ${maxLen}판 일치)`:""}. 그 구간 바로 다음에 나온 결과: ${res}.<br><span style="opacity:.9">우연히 나올 기대 ${ex} → ${tag}</span>`;
+          if(segState.mode==="ask"){
+            segBox={kind:"ask", title:"구간 일치를 찾았어요!", html:`${detail}<br>따라가면 다음 판은 ${nxtTxt}(으)로 보입니다. 이 일치를 따라가며 다음 판을 알려 드릴까요?`, text:`구간 일치 발견: 최근 ${L}판이 저장된 세트 ${nSets}개와 같아요(우연 기대 ${ex}). 다음 결과 ${["P","B","T"].filter(k=>c[k]).map(k=>k+" "+c[k]).join(" · ")}. 따라갈까요?`};
+            basis=`구간 일치 ${sg.m}곳 발견(선택 대기) → 선택 전에는 자동 방식: `+basis;
+          } else if(segState.mode==="follow"){
+            const mm=sg.m; probs={B:c.B/mm,P:c.P/mm,T:c.T/mm}; counts=c; n=mm; basisKey="segment"; bz=null; v={ok:true,txt:""};
+            basis=`구간 일치 따라가는 중: 최근 ${L}판이 같은 구간 ${mm}곳 (우연 기대 ${ex})`;
+            segBox={kind:"follow", title:"구간 일치 따라가는 중", html:`${detail}<br>다음 판 참고: ${nxtTxt}`, text:`구간 일치 따라가는 중 · 최근 ${L}판 · ${mm}곳 · 다음 결과 ${["P","B","T"].filter(k=>c[k]).map(k=>k+" "+c[k]).join(" · ")}`};
+            const rows=pm.slice(0,6).map(x=>{ const M=metaOf(sets[x.si]); const when=M&&M.s?new Date(M.s).toLocaleString():""; return `<tr><td>세트 ${x.si+1}번</td><td>${x.pos}~${x.pos+L-1}판${x.len>L?` (뒤로 ${x.len}판 일치)`:""}</td><td>다음: <b>${x.next}</b></td><td class="muted">${M&&M.t?M.t+" ":""}${when}</td></tr>`; }).join("");
+            $("whyBody").innerHTML=`<div class="muted" style="margin:4px 0">지금 세트의 최근 ${L}판과 <b>똑같은 구간</b>을 저장된 세트들에서 모두 찾았습니다. 그 구간 바로 다음에 나온 결과를 세어 다음 판 확률로 썼어요. 실제로 맞는지는 '예측 채점'의 <b>${BASIS_LABEL.segment}</b> 줄로 확인하세요.</div><table><thead><tr><th>세트</th><th>일치 위치</th><th>그 다음</th><th>기록</th></tr></thead><tbody>${rows}</tbody></table>`;
+            replayNote=`구간 일치를 따라가는 중이에요. 같은 구간 ${mm}곳의 다음 결과는 P ${c.P} · B ${c.B} · T ${c.T}입니다(우연 기대 ${ex}). 사이트가 구간을 반복해 쓸 때만 맞습니다.`;
+          } else { basis=`구간 일치 안내를 무시하는 중(이번 세트) → 자동 방식: `+basis; }
+        }
+      }
+    }
+    renderReplayAsk(); renderSegBox();
     $("modeInfo").textContent=basis;
     $("pcP").textContent=pct(probs.P); $("pcB").textContent=pct(probs.B); $("pcT").textContent=pct(probs.T);
     const share=probs.P/(probs.P+probs.B);
@@ -1782,7 +1867,7 @@ function render(){
         for(const st of bz.steps){ h+=`<tr${st.n? "":' class="muted"'}><td>${st.kind}</td><td>${st.label}</td><td>${st.n}</td><td>${pct(st.p.P)}</td><td>${pct(st.p.B)}</td><td>${pct(st.p.T)}</td></tr>`; }
         h+=`<tr style="font-weight:700"><td>종합</td><td>${bz.nViews>=3?"6매 × 본매 × 파생길 기하평균":bz.pB?"6매 × 본매 기하평균":"6매만 (본매 아직 없음)"}</td><td>≈${bz.nEff-bz.kappa}</td><td>${pct(bz.probs.P)}</td><td>${pct(bz.probs.B)}</td><td>${pct(bz.probs.T)}</td></tr>`;
         $("whyBody").innerHTML=h+`</tbody></table><div class="muted" style="margin-top:4px">본매 줄의 표본은 "그 모양 뒤에 이어짐/끊김/무"를 센 횟수입니다. 과거 ${sets.length}세트 ${mode==="auto"?"와 이 세트의 앞부분":"없이 이 세트의 앞부분"}만 자료로 씁니다.</div>`;
-      }else if(basisKey==="replay"){
+      }else if(basisKey==="replay"||basisKey==="segment"){
         note(probs[lead]===1?"ok":"info", replayNote);
       }else{
         const cP=counts.P, cB=counts.B, nn=cP+cB, z=nn?(cP-cB)/Math.sqrt(nn):0, pv=pTwo(z);
@@ -1795,7 +1880,7 @@ function render(){
       const err=bz?196*Math.sqrt(pl*(1-pl)/Math.max(1,n)):null;
       let nt;
       if(basisKey==="theory") nt="과거 데이터가 부족해 이론 확률을 보여 드려요. 예측이 아니라 기본값이라 숫자가 같습니다.";
-      else if(basisKey==="replay") nt=replayNote;
+      else if(basisKey==="replay"||basisKey==="segment") nt=replayNote;
       else if(bz) nt=`${NAMES[lead]}(${lead})가 가장 높아요 · P·B 차이 ${diff.toFixed(1)}%p (오차 약 ±${err.toFixed(1)}%p). 차이가 작으면 우연 수준입니다.`;
       else nt=`${NAMES[lead]}(${lead})가 ${diff.toFixed(1)}%p 더 높게 계산됐어요 (근거 ${n}건).`;
       miniState={observing:false, probs:{...probs}, lead, basis, kind:basisKey, note:nt};
@@ -1870,6 +1955,8 @@ $("btnSettingsReset").addEventListener("click", ()=>{
 });
 $("btnReport").addEventListener("click", renderReport);
 $("btnReportSave").addEventListener("click", ()=>{ if(!lastReportText) return; const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([lastReportText],{type:"text/plain;charset=utf-8"})); a.download=`연구리포트_${new Date().toISOString().slice(0,10)}.txt`; a.click(); });
+$("segYes").addEventListener("click", ()=>segChoose("follow"));
+$("segNo").addEventListener("click", ()=>segChoose(segState.mode==="follow"?"stop":"ignore"));
 $("rpYes").addEventListener("click", ()=>replayChoose(true));
 $("rpNo").addEventListener("click", ()=>replayChoose(false));
 $("btnCapDir").addEventListener("click", pickCapDir);
@@ -1972,6 +2059,7 @@ const MINI_HTML=`
     <div class="meta"><span>현재 세트 <b id="m-len">0판</b></span><span class="legend"><i style="background:var(--P)"></i>P<i style="background:var(--B)"></i>B<i style="background:var(--T)"></i>T</span></div>
     <div class="plate" id="m-plate"></div>
   </section>
+  <section class="panel" id="m-sg" hidden style="padding:.6rem .7rem;border:2px solid #f59f00;background:linear-gradient(180deg,#3a2c08,#2a2006)"><div style="font-weight:800;color:#ffd166;font-size:.86rem;margin-bottom:.25rem">🔎 구간 일치</div><div id="m-sgT" style="font-size:.78rem;margin-bottom:.4rem"></div><div style="display:flex;gap:.4rem"><button id="m-sgY" style="width:auto;padding:0 .8rem;color:#1b1400;background:#ffb703;border-color:#e09500;font-weight:700">따라가기</button><button id="m-sgN" style="width:auto;padding:0 .8rem">무시</button></div></section>
   <section class="panel" id="m-rp" hidden style="padding:.55rem .65rem;border-color:var(--gold)"><div id="m-rpT" style="font-size:.78rem;margin-bottom:.4rem"></div><div style="display:flex;gap:.4rem"><button id="m-rpY" style="width:auto;padding:0 .8rem;color:var(--gold);border-color:rgba(240,196,94,.5)">따라가기</button><button id="m-rpN" style="width:auto;padding:0 .8rem">무시</button></div></section>
   <section class="panel hero" id="m-hero">
     <div class="hh"><b id="m-next">다음 판</b><span class="ding" id="m-ding">띵동</span></div>
@@ -1996,8 +2084,9 @@ function mountMini(win){
   d.body.innerHTML=MINI_HTML;
   const g=id=>d.getElementById(id);
   const el={};
-  for(const k of ["dot","st","cap","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero","rp","rpT","rpY","rpN"]) el[k]=g("m-"+k);
+  for(const k of ["dot","st","cap","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero","rp","rpT","rpY","rpN","sg","sgT","sgY","sgN"]) el[k]=g("m-"+k);
   el.cap.innerHTML=MINI_ICON.cam; el.cap.addEventListener("click", captureBox);
+  el.sgY.addEventListener("click", ()=>segChoose("follow")); el.sgN.addEventListener("click", ()=>segChoose(segState.mode==="follow"?"stop":"ignore"));
   el.rpY.addEventListener("click", ()=>replayChoose(true)); el.rpN.addEventListener("click", ()=>replayChoose(false));
   el.snd.addEventListener("click", toggleSound);
   el.pause.addEventListener("click", togglePause);
@@ -2016,6 +2105,7 @@ function renderMini(){
   const cur2 = S.standby ? "" : cur;
   E.len.textContent = S.standby ? "-" : cur.length+"판";
   E.rp.hidden=!replayAsk; if(replayAsk) E.rpT.textContent=replayAsk.text;
+  E.sg.hidden=!segBox; if(segBox){ E.sgT.textContent=segBox.text; E.sgY.hidden=segBox.kind!=="ask"; E.sgN.textContent=segBox.kind==="ask"?"무시":"그만 따라가기"; }
   fillPlate(E.plate, cur2, 10, !!S.standby);
   E.next.textContent = S.standby ? "다음 판 · 대기 중" : (cur.length?`다음 판 · ${cur.length+1}판째`:"다음 판");
   const setLead=who=>{ for(const k of ["P","B"]){ E["c"+k].classList.toggle("lead",k===who); E["c"+k].classList.toggle("dim",!who); E["l"+k].hidden=k!==who; } E.cT.classList.toggle("lead",who==="T"); };
@@ -2028,7 +2118,7 @@ function renderMini(){
     setLead(S.lead); E.sP.style.width=(share*100).toFixed(1)+"%"; E.sB.style.width=((1-share)*100).toFixed(1)+"%";
     E.basis.textContent=S.basis; E.note.textContent=S.note;
   }
-  const t=sumScore("bayes","solo","match","pattern","replay"), r=rateInfo(t);
+  const t=sumScore("bayes","solo","match","pattern","replay","segment"), r=rateInfo(t);
   let h=`<div class="hd"><b style="color:var(--ink)">예측 채점</b><span>무작위 기대 약 50%</span></div>`+
     `<div class="ln"><span>맞춤 <b>${t.hit}</b> · 틀림 <b>${t.miss}</b> · 무 ${t.tie}${r.rate!==null?` → <b>${r.text}</b>`:""}</span><span class="tag ${r.cls}">${r.tag}</span></div>`;
   const e=lastSetEntry;
@@ -2092,7 +2182,7 @@ document.getElementById("settingsBox").addEventListener("change", e=>{
   savedFlashTimer=setTimeout(()=>{ el.textContent="설정은 바꾸는 즉시 자동 저장돼요"; },2200);
 });
 $("tableName").addEventListener("change",()=>{ if(curMeta) curMeta.t=tableNameNow(); try{ renderCapDir(); }catch(e){} });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -2313,7 +2403,10 @@ function buildReport(){
     detail:`관찰 ${links}쌍 / 우연히 기대되는 쌍 ${mu1<0.001?mu1.toExponential(1):mu1.toFixed(3)}쌍 (일치한 쌍 ${c1.same+c1.diff+c1.unk}쌍 중 같은 게임 이중 기록으로 제외 ${c1.same}, 서로 다른 시각 ${c1.diff}, 시각 정보 없음 ${c1.unk})`});
   for(const e of best.slice(0,5)) out.examples.push(`처음 ${e[0]}판 일치 (세트 길이 ${e[1]}판·${e[2]}판, 그다음 판: ${e[3]||"끝"} / ${e[4]||"끝"})${tag(e[5])}`);
   // ⑤ 중간 구간 재사용(어느 위치든 K판 이상 같은 구간)
-  const K=30;
+  // 세트 쌍 전체를 비교하면 우연 일치가 (데이터 양)²로 늘어나므로, 우연 기대 쌍 수가 0.05 미만이 되도록 데이터 양에 맞춰 길이를 자동으로 정한다
+  let Msum=0, M2sum=0; for(const q of sets){ Msum+=q.length; M2sum+=q.length*q.length; }
+  const K=Math.max(20, Math.ceil(Math.log(0.05/Math.max(1,(Msum*Msum-M2sum)/2))/Math.log(Q)));
+  out.K=K;
   if(sets.length<=60000){
     const map=new Map(), pairs=new Map(); let M=0, M2=0;
     sets.forEach((q,idx)=>{ const m=Math.max(0,q.length-K+1); M+=m; M2+=m*m;
