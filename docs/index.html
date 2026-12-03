@@ -64,6 +64,9 @@
   #stage{position:relative;line-height:0;background:#0b0d12;border-radius:10px;overflow:hidden;min-height:180px;touch-action:none}
   #view{width:100%;height:auto;display:block}
   #box{position:absolute;border:3px solid var(--box);background:rgba(240,140,0,.12);cursor:move;touch-action:none;border-radius:3px}
+  #box2{position:absolute;border:3px dashed #3b82f6;background:rgba(59,130,246,.12);cursor:move;touch-action:none;border-radius:3px}
+  #box2 .h{position:absolute;width:14px;height:14px;background:#3b82f6;border:2px solid #fff;border-radius:4px;touch-action:none}
+  #box2 .tag2{position:absolute;left:0;top:-22px;font-size:12px;background:#3b82f6;color:#fff;padding:1px 6px;border-radius:4px 4px 0 0}
   #box .h{position:absolute;width:16px;height:16px;background:var(--box);border:2px solid #fff;border-radius:4px;touch-action:none}
   #empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(10,12,18,.82);color:#fff;text-align:center;padding:20px;line-height:1.5}
   #empty .btn,#empty button{background:#fff;color:#111;border-color:#fff}
@@ -292,6 +295,11 @@
             <span class="h" data-h="sw" style="left:-10px;bottom:-10px;cursor:nesw-resize"></span>
             <span class="h" data-h="w"  style="left:-10px;top:calc(50% - 8px);cursor:ew-resize"></span>
           </div>
+          <div id="box2" hidden tabindex="0" role="group" aria-label="베팅 비율 스냅샷 구간. 방향키로 이동">
+            <span class="h" data-h="nw" style="left:-10px;top:-10px;cursor:nwse-resize"></span><span class="h" data-h="ne" style="right:-10px;top:-10px;cursor:nesw-resize"></span>
+            <span class="h" data-h="se" style="right:-10px;bottom:-10px;cursor:nwse-resize"></span><span class="h" data-h="sw" style="left:-10px;bottom:-10px;cursor:nesw-resize"></span>
+            <b class="tag2">베팅 비율</b>
+          </div>
           <canvas id="dots" style="position:absolute;inset:0;pointer-events:none"></canvas>
           <div id="empty">
             <div style="font-size:18px;font-weight:600">게임이 열려 있는 화면을 선택해 주세요</div>
@@ -371,6 +379,8 @@
             <button class="small" id="btnCapDir2" type="button">폴더 선택</button></div>
           <div class="field"><div class="lb">자동 캡처<small>켜면 아래 "캡처할 판 수"에 도달하는 순간 세트마다 한 장 자동으로 저장합니다. 끄면 📷 캡처 버튼을 누를 때만 저장합니다.</small></div>
             <select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn" selected>켬 (자동)</option></select></div>
+          <div class="field"><div class="lb">베팅 비율 스냅샷 저장 <span class="tiny muted">(실험)</span><small>켜면 화면에 <b>파란 점선 박스</b>가 하나 더 나타납니다. 게임 화면의 "플레이어 91% · 뱅커 9%" 같은 <b>베팅 비율 표시</b>에 맞춰 두면, 새 판이 나올 때마다 그 판 직전의 베팅 비율 화면을 이미지로 위 "저장 위치" 폴더에 저장합니다(파일명에 판 번호·시각). 숫자를 읽는 기능은 아직 없고, 저장된 이미지를 모아 주시면 분석에 연결합니다.</small></div>
+            <select id="betSnap"><option value="off">끔</option><option value="on">켬</option></select></div>
           <div class="field"><div class="lb">캡처할 판 수 (최소)<small>자동 캡처와 📷 버튼 초록색(✔) 표시의 기준입니다. 세트 저장 기준(최소 판 수)과 따로 정합니다. 이미 넘은 테이블에 들어오면 즉시 한 장 찍습니다.</small></div><input id="capMinLen" type="number" min="1" value="60"></div>
         </section>
 
@@ -1215,7 +1225,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-03 12:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-03 16:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1229,7 +1239,7 @@ const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
 let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
-const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","autoWeights"];
+const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","autoWeights","betSnap"];
 let soundOn=true;
 const SETTING_DEFAULTS={}; for(const id of SETTING_IDS){ const e=document.getElementById(id); if(e) SETTING_DEFAULTS[id]=e.value; }
 function loadCfg(){
@@ -1240,6 +1250,7 @@ function loadCfg(){
     if(c.predMode==="replay") c.predMode="auto";   // 세트 일치 추적은 자동 방식에 합쳐짐
     if(!(c.ver>=3)) delete c.minHandSec;   // 기본값 6초 → 2초(빠른 게임에서 판이 한꺼번에 늘어 채점 표시가 빠짐)   // 기본 최소 판 수가 55 → 50(약 80%)으로 바뀜
     if(c.region) region=c.region;
+    if(c.region2) region2=c.region2;
     if(c.soundOn===false) soundOn=false;
     for(const id of SETTING_IDS) if(c[id]!=null) $(id).value=c[id];
     if(!$("insetStrength").value) $("insetStrength").value="60";
@@ -1248,7 +1259,7 @@ function loadCfg(){
   }catch(e){}
 }
 function saveCfg(){
-  try{ const c={region, soundOn, ver:6}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
+  try{ const c={region, region2, soundOn, ver:6}; for(const id of SETTING_IDS) c[id]=$(id).value; localStorage.setItem(cfgKey, JSON.stringify(c)); }catch(e){}
 }
 /* --- 세트 기록 정보(시각·테이블): 같은 게임을 두 번 기록한 것과 사이트의 세트 재사용을 구분하기 위함 ---
  * setMeta[세트] = {s:처음 본 시각(ms), e:저장 시각(ms), t:테이블 이름, j:처음 봤을 때 이미 진행된 판 수, x:[다른 시각에 같은 세트가 다시 나타난 기록들]} */
@@ -1391,6 +1402,43 @@ box.addEventListener("keydown", e=>{
   renderBox(); saveCfg(); e.preventDefault();
 });
 
+/* --- 베팅 비율 스냅샷 박스(두 번째 박스) --- */
+let region2={x:0.37,y:0.70,w:0.26,h:0.09};
+const box2=document.getElementById("box2");
+function renderBox2(){
+  const on=$("betSnap").value==="on" && hasSource; box2.hidden=!on; if(!on) return;
+  region2.w=Math.min(1,Math.max(0.01,region2.w)); region2.h=Math.min(1,Math.max(0.01,region2.h));
+  region2.x=Math.min(1-region2.w,Math.max(0,region2.x)); region2.y=Math.min(1-region2.h,Math.max(0,region2.y));
+  box2.style.left=(region2.x*100)+"%"; box2.style.top=(region2.y*100)+"%"; box2.style.width=(region2.w*100)+"%"; box2.style.height=(region2.h*100)+"%";
+}
+let drag2=null;
+box2.addEventListener("pointerdown", e=>{ const r=stage.getBoundingClientRect(); drag2={handle:e.target.dataset.h||"move", sx:e.clientX, sy:e.clientY, r0:{...region2}, W:r.width, H:r.height}; box2.setPointerCapture(e.pointerId); box2.focus({preventScroll:true}); e.preventDefault(); e.stopPropagation(); });
+box2.addEventListener("pointermove", e=>{
+  if(!drag2) return; const dx=(e.clientX-drag2.sx)/drag2.W, dy=(e.clientY-drag2.sy)/drag2.H, a=drag2.r0, hd=drag2.handle; let {x,y,w,h}=a;
+  if(hd==="move"){ x=a.x+dx; y=a.y+dy; } else { if(hd.includes("e")) w=a.w+dx; if(hd.includes("s")) h=a.h+dy; if(hd.includes("w")){ x=a.x+dx; w=a.w-dx; } if(hd.includes("n")){ y=a.y+dy; h=a.h-dy; } }
+  region2={x,y,w:Math.max(0.01,w),h:Math.max(0.01,h)}; renderBox2();
+});
+const endDrag2=()=>{ if(drag2){ drag2=null; saveCfg(); } };
+box2.addEventListener("pointerup", endDrag2); box2.addEventListener("pointercancel", endDrag2);
+box2.addEventListener("keydown", e=>{ const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!k) return; const st=e.shiftKey?10:1; region2.x+=k[0]*st/srcW; region2.y+=k[1]*st/srcH; renderBox2(); saveCfg(); e.preventDefault(); });
+// 베팅 비율 화면을 1초마다 작은 캔버스로 떠 두었다가, 새 판이 나오면 그 직전 화면을 저장한다
+const betBuf=[]; let lastBetGrab=0;
+function betGrab(src){
+  if($("betSnap").value!=="on") return; const now=Date.now(); if(now-lastBetGrab<1000) return; lastBetGrab=now;
+  const sx=Math.round(region2.x*srcW), sy=Math.round(region2.y*srcH), sw=Math.max(8,Math.round(region2.w*srcW)), sh=Math.max(8,Math.round(region2.h*srcH));
+  try{ const c=document.createElement("canvas"); c.width=sw; c.height=sh; c.getContext("2d").drawImage(src.el, sx,sy,sw,sh, 0,0,sw,sh); betBuf.push({t:now,c}); while(betBuf.length>10) betBuf.shift(); }catch(e){}
+}
+let betWarned=false;
+async function saveBetSnapshot(n, firstSeenTs){
+  if($("betSnap").value!=="on" || !betBuf.length) return;
+  const t0=(firstSeenTs||Date.now())-800; let snap=betBuf[0]; for(const b of betBuf) if(b.t<=t0) snap=b;
+  const blob=await new Promise(r=>snap.c.toBlob(r,"image/png")); if(!blob) return;
+  if(!(await capDirReady())){ if(!betWarned){ betWarned=true; toast("베팅 비율 스냅샷을 저장하려면 설정에서 '저장 위치' 폴더를 먼저 골라 주세요."); } return; }
+  const d=new Date(snap.t), z=v=>String(v).padStart(2,"0"), tb=tableNameNow().replace(/[\\/:*?"<>|]/g,"").replace(/\s+/g,"-");
+  const name=`베팅_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}_${n}판${tb?"_"+tb:""}.png`;
+  try{ const fh=await capDir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); }catch(e){}
+}
+
 /* --- 화면 소스 (화면이 도착하는 즉시 읽기) --- */
 let liveFrame=null, liveReader=null, lastRun=0, lastPreview=0, lastRender=0, lastSeqShown=null;
 let procMs=0, runCount=0, runsPerSec=0, staticTimer=null, pendingRun=null;
@@ -1485,6 +1533,7 @@ function processInner(){
   }
   lastRun=now;
   const cap=captureRegion(src);
+  betGrab(src);
   // 박스나 화면 크기가 바뀌면 기억해 둔 결과표 위치는 버린다
   const lockKey=`${srcW}x${srcH}|${region.x.toFixed(4)},${region.y.toFixed(4)},${region.w.toFixed(4)},${region.h.toFixed(4)}|${cap.img.width}x${cap.img.height}`;
   if(tableLock && tableLock.key!==lockKey){ tableLock=null; tableOk=false; validStreak=invalidStreak=0; }
@@ -1510,6 +1559,7 @@ function applyReading(rec, live=false){
   const warnLen=Number($("maxLen").value)||70; tracker.completeLen=Number($("completeLen").value)||60;
   const prevLen=tracker.cur.length;
   const evs=tracker.feed(rec.seq, live?{now:Date.now(), holdMs:1500, minHandMs:(Number($("minHandSec").value)||0)*1000}:{});
+  if(live && tracker.cur.length===prevLen+1 && prevLen>0 && evs.some(e=>e.type==="grow")) saveBetSnapshot(tracker.cur.length, tracker.candSince);
   for(const e of evs) if((e.type==="saved"||e.type==="duplicate") && e.seq) recordSeen(e.seq, nowMeta());   // 저장·중복 모두 '이 시각에 이 테이블에서 봤다'로 남김
   if(evs.some(e=>e.type==="reset"||e.type==="newshoe")) curMeta=null;
   if(tracker.cur.length>0 && !curMeta) curMeta={s:Date.now(), t:tableNameNow(), j:tracker.cur.length};
@@ -1571,7 +1621,7 @@ function surfaceWarn(){
 function updateGuide(){
   $("empty").hidden = hasSource;
   for(const id of ["btnShare2","lblImg2","btnPause","btnCap"]) $(id).hidden = !hasSource;
-  $("btnCapDir").hidden = !hasSource || !FSA; renderCapDir();
+  $("btnCapDir").hidden = !hasSource || !FSA; renderCapDir(); try{ renderBox2(); }catch(e){}
   $("zoomWrap").hidden = !hasSource;
   $("box").style.display = hasSource ? "" : "none";
   $("btnPause").textContent = paused ? "다시 시작" : "일시정지";
@@ -2289,7 +2339,7 @@ document.getElementById("settingsBox").addEventListener("change", e=>{
   savedFlashTimer=setTimeout(()=>{ el.textContent="설정은 바꾸는 즉시 자동 저장돼요"; },2200);
 });
 $("tableName").addEventListener("change",()=>{ if(curMeta) curMeta.t=tableNameNow(); try{ renderCapDir(); }catch(e){} });
-for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","autoWeights","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
+for(const id of ["matchMode","matchLen","startAt","minN","minLen","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","autoWeights","betSnap","predMode","insetStrength","useDerived","collector","siteName"]) $(id).addEventListener("change",()=>{ saveCfg(); render(); });
 $("readGap").addEventListener("change", saveCfg);
 $("soundVol").addEventListener("change", saveCfg);
 function toggleSound(){ soundOn=!soundOn; renderSoundBtn(); saveCfg(); if(soundOn) ding(); toast(soundOn?"소리를 켰어요":"소리를 껐어요"); render(); }
@@ -2667,7 +2717,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={fitModel, recordSeen, metaOf, fileMeta, setMeta:()=>setMeta, sharedMeta:()=>sharedMeta, buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={betGrab:()=>betGrab(frameSource()), betBufLen:()=>betBuf.length, applyReading2:applyReading, fitModel, recordSeen, metaOf, fileMeta, setMeta:()=>setMeta, sharedMeta:()=>sharedMeta, buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
