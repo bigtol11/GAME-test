@@ -379,7 +379,7 @@
             <button class="small" id="btnCapDir2" type="button">폴더 선택</button></div>
           <div class="field"><div class="lb">자동 캡처<small>켜면 아래 "캡처할 판 수"에 도달하는 순간 세트마다 한 장 자동으로 저장합니다. 끄면 📷 캡처 버튼을 누를 때만 저장합니다.</small></div>
             <select id="autoCap"><option value="off">끔 (직접 캡처)</option><option value="on" id="autoCapOn" selected>켬 (자동)</option></select></div>
-          <div class="field"><div class="lb">베팅 비율 스냅샷 저장 <span class="tiny muted">(실험)</span><small>켜면 화면에 <b>파란 점선 박스</b>가 하나 더 나타납니다. 게임 화면의 "플레이어 91% · 뱅커 9%" 같은 <b>베팅 비율 표시</b>에 맞춰 두면, 새 판이 나올 때마다 그 판 직전의 베팅 비율 화면을 이미지로 위 "저장 위치" 폴더에 저장합니다(파일명에 판 번호·시각). 숫자를 읽는 기능은 아직 없고, 저장된 이미지를 모아 주시면 분석에 연결합니다.</small></div>
+          <div class="field"><div class="lb">베팅 비율 스냅샷 저장 <span class="tiny muted">(실험)</span><small>켜면 화면에 <b>파란 점선 박스</b>가 하나 더 나타납니다. 게임 화면의 "플레이어 91% · 뱅커 9%" 같은 <b>베팅 비율 표시</b>에 맞춰 두면, 새 판이 나올 때마다 그 판 직전의 베팅 비율 화면을 이미지로 위 "저장 위치" 폴더에 저장합니다(파일명에 판 번호·시각, 캡처 이미지와 섞이지 않게 하위 폴더 <b>베팅비율</b>에 저장). 숫자를 읽는 기능은 아직 없고, 저장된 이미지를 모아 주시면 분석에 연결합니다.</small></div>
             <select id="betSnap"><option value="off">끔</option><option value="on">켬</option></select></div>
           <div class="field"><div class="lb">캡처할 판 수 (최소)<small>자동 캡처와 📷 버튼 초록색(✔) 표시의 기준입니다. 세트 저장 기준(최소 판 수)과 따로 정합니다. 이미 넘은 테이블에 들어오면 즉시 한 장 찍습니다.</small></div><input id="capMinLen" type="number" min="1" value="60"></div>
         </section>
@@ -1225,7 +1225,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-03 16:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-03 17:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1436,7 +1436,7 @@ async function saveBetSnapshot(n, firstSeenTs){
   if(!(await capDirReady())){ if(!betWarned){ betWarned=true; toast("베팅 비율 스냅샷을 저장하려면 설정에서 '저장 위치' 폴더를 먼저 골라 주세요."); } return; }
   const d=new Date(snap.t), z=v=>String(v).padStart(2,"0"), tb=tableNameNow().replace(/[\\/:*?"<>|]/g,"").replace(/\s+/g,"-");
   const name=`베팅_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}_${n}판${tb?"_"+tb:""}.png`;
-  try{ const fh=await capDir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); }catch(e){}
+  try{ const dir=capDir.getDirectoryHandle?await capDir.getDirectoryHandle("베팅비율",{create:true}):capDir; const fh=await dir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); }catch(e){}   // 캡처 이미지와 섞이지 않게 하위 폴더 '베팅비율'에 저장
 }
 
 /* --- 화면 소스 (화면이 도착하는 즉시 읽기) --- */
@@ -2426,7 +2426,8 @@ function fileMeta(f){
 }
 async function importImages(fileList){
   if(importBusy) return; importBusy=true;
-  const files=[...fileList].filter(f=>f.type.startsWith("image/"));
+  const allImgs=[...fileList].filter(f=>f.type.startsWith("image/")), files=allImgs.filter(f=>!f.name.startsWith("베팅_"));   // 베팅 비율 스냅샷은 결과표가 아니므로 건너뜀
+  const skippedBet=allImgs.length-files.length;
   if(!files.length){ importBusy=false; toast("이미지 파일이 아니에요."); return; }
   const useBox=document.querySelector('input[name=imode]:checked').value==="box";
   const minLen=Number($("minLen").value)||60;
@@ -2454,7 +2455,7 @@ async function importImages(fileList){
   }
   prog.firstElementChild.style.width="100%"; saveSets();
   sum.className="banner "+(res.added?"ok":"warn");
-  sum.textContent=`${files.length}장을 읽었어요: 추가 ${res.added}세트 · 이미 있음 ${res.dup} · 확인 필요 ${res.check} · 읽지 못함 ${res.fail}`;
+  sum.textContent=`${files.length}장을 읽었어요: 추가 ${res.added}세트 · 이미 있음 ${res.dup} · 확인 필요 ${res.check} · 읽지 못함 ${res.fail}`+(skippedBet?` · 베팅 비율 스냅샷 ${skippedBet}장은 결과표가 아니라 건너뜀`:"");
   log(`이미지 가져오기: ${res.added}세트 추가`); toast(`${res.added}세트를 추가했어요`);
   importBusy=false; render();
 }
