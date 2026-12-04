@@ -1225,7 +1225,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-04 10:00";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-04 11:30";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -1236,7 +1236,7 @@ const NAMES={P:"플레이어",B:"뱅커",T:"무"};
 const tracker=new Tracker();
 let miniStatus={cls:'idle',text:'대기 중'}, miniState={observing:true,need:6}, mini=null;
 const setMiniStatus=(cls,text)=>{ miniStatus={cls,text}; };
-let timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
+let lastTrack=null, sharedEnded=false, timer=null, lastReading=null, pipWin=null, paused=false, hasSource=false, lastGrowTs=0;
 
 /* --- 저장/불러오기 (브라우저 저장소가 막혀 있어도 동작은 계속) --- */
 const SETTING_IDS=["matchMode","matchLen","startAt","minN","readGap","minLen","soundVol","predMode","insetStrength","useDerived","collector","siteName","maxLen","completeLen","minHandSec","autoCap","useShared","replayMin","replayAuto","tableName","capMinLen","segMin","autoWeights","betSnap"];
@@ -1626,7 +1626,7 @@ function updateGuide(){
   $("box").style.display = hasSource ? "" : "none";
   $("btnPause").textContent = paused ? "다시 시작" : "일시정지";
   const ps=$("panelStatus");
-  if(!hasSource){ setStep(1); setBanner("info","1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent="화면 선택 전"; setMiniStatus("idle","화면 선택 전"); return; }
+  if(!hasSource){ setStep(1); setBanner("info", sharedEnded?"화면 공유가 끝났어요. 새로 들어간 게임 화면을 선택하세요(이전 세트는 정리했어요).":"1단계: 게임이 열려 있는 화면을 선택하세요."); ps.className="tag"; ps.textContent=sharedEnded?"공유 끝남":"화면 선택 전"; setMiniStatus("idle",sharedEnded?"공유 끝남 · 새 화면 선택":"화면 선택 전"); return; }
   if(paused){ setBanner("warn","일시정지 중입니다. 다시 시작을 누르면 이어서 기록합니다."); ps.className="tag warn"; ps.textContent="일시정지"; setMiniStatus("pause","일시정지"); return; }
   if(stalled && !imgSrc){ setBanner("warn","새 화면이 6초 넘게 오지 않아요. 공유 중인 게임 창이 최소화되었거나 공유가 끊겼을 수 있어요. 게임 창을 다시 보이게 하거나 '다른 화면 선택'으로 다시 연결해 주세요."); ps.className="tag warn"; ps.textContent="화면 끊김"; setMiniStatus("warn","화면 수신 멈춤"); return; }
   if(!tableOk){
@@ -2064,11 +2064,32 @@ function render(){
 }
 
 /* --- 버튼 --- */
+/* 화면 공유가 끝났을 때(게임 창을 닫고 나옴 등): 진행 중이던 세트를 정리(충분히 진행됐으면 저장)하고 화면의 이전 세트·예측을 모두 비운다.
+ * 그래야 작은 창에 이전 게임 화면이 남지 않고, 새 게임 화면을 고르면 새 세트로 바로 시작한다. */
+function closeCurrentSet(){
+  const n=tracker.cur.length;
+  if(n>0){
+    const mn=Number($("minLen").value)||60;
+    if(n>=mn){ recordSeen(tracker.cur, nowMeta()); if(tracker.addSet(tracker.cur,false)){ saveSets(); countDiscard("savedIncomplete"); log(`화면 공유 끝남: ${n}판 세트를 미완결로 저장`); } }
+    else{ countDiscard("aborted"); log(`화면 공유 끝남: ${n}판이라 ${mn}판 미만 세트는 저장하지 않음`); }
+  }
+  if(curTally.hit+curTally.miss+curTally.tie>0) finalizeSet(n, true);
+  tracker.cur=""; tracker.cand=null; tracker.candN=0; tracker.lastGrowAt=0;
+  marks=[]; pending=null; curTally=newTally(); checkpointDone=false; autoCapDone=false; longWarned=false;
+  replayState={mode:"none"}; replayAsk=null; segState={mode:"none"}; segBox=null; curMeta=null;
+  tableLock=null; tableOk=false; validStreak=invalidStreak=0; lastReading=null; lastSeqShown=null;
+  try{ renderReplayAsk(); renderSegBox(); }catch(e){}
+}
 async function attachStream(stream){
-  const track=stream.getVideoTracks()[0];
-  stopLive(); imgSrc=null; hasSource=true; paused=false; lastFrameTs=performance.now(); stalled=false; tableLock=null; tableOk=false; validStreak=invalidStreak=0;
+  const track=stream.getVideoTracks()[0]; lastTrack=track;
+  stopLive(); imgSrc=null; hasSource=true; sharedEnded=false; paused=false; lastFrameTs=performance.now(); stalled=false; tableLock=null; tableOk=false; validStreak=invalidStreak=0;
   try{ captureSurface=(track.getSettings&&track.getSettings().displaySurface)||""; }catch(e){ captureSurface=""; }
-  track.addEventListener("ended", ()=>{ stopLive(); hasSource=!!imgSrc; toast("화면 공유가 끝났어요. 다시 선택해 주세요."); render(); });
+  track.addEventListener("ended", ()=>{
+    stopLive(); hasSource=!!imgSrc;
+    if(!hasSource){ closeCurrentSet(); sharedEnded=true; }
+    toast("화면 공유가 끝났어요. 새 게임 화면을 선택해 주세요."); try{ miniToast("화면 공유가 끝났어요. 위의 '게임 화면 선택하기'를 눌러 주세요."); }catch(e){}
+    render();
+  });
   if("MediaStreamTrackProcessor" in window){
     // 영상 태그를 거치지 않고 화면이 도착하는 즉시 받는다(가장 빠름, 다른 탭을 보고 있어도 계속 동작)
     const reader=new MediaStreamTrackProcessor({track}).readable.getReader(); liveReader=reader;
@@ -2273,7 +2294,7 @@ function renderMini(){
   E.exp.innerHTML=MINI_ICON.expand;
   const cur2 = S.standby ? "" : cur;
   E.len.textContent = S.standby ? "-" : cur.length+"판";
-  E.pick.hidden=hasSource; E.swap.hidden=!hasSource;
+  E.pick.hidden=hasSource&&!(stalled&&!imgSrc); E.swap.hidden=!hasSource;
   E.rp.hidden=!replayAsk; if(replayAsk) E.rpT.textContent=replayAsk.text;
   E.sg.hidden=!segBox; if(segBox){ E.sgT.textContent=segBox.text; E.sgY.hidden=segBox.kind!=="ask"; E.sgN.textContent=segBox.kind==="ask"?"무시":"그만 따라가기"; }
   fillPlate(E.plate, cur2, 10, !!S.standby);
@@ -2731,7 +2752,7 @@ render=function(){ try{ _render(); }catch(e){ reportError(e); } try{ renderMini(
 setTab("live");
 
 /* 테스트/외부 사용을 위한 노출 */
-window.BAC={betGrab:()=>betGrab(frameSource()), betBufLen:()=>betBuf.length, applyReading2:applyReading, fitModel, recordSeen, metaOf, fileMeta, setMeta:()=>setMeta, sharedMeta:()=>sharedMeta, buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
+window.BAC={endTrack:()=>{ if(lastTrack){ lastTrack.stop(); lastTrack.dispatchEvent(new Event("ended")); } }, betGrab:()=>betGrab(frameSource()), betBufLen:()=>betBuf.length, applyReading2:applyReading, fitModel, recordSeen, metaOf, fileMeta, setMeta:()=>setMeta, sharedMeta:()=>sharedMeta, buildReport:()=>buildReport(), allSets:()=>allSets(), sharedInfo:()=>sharedInfo, periodLattice, applyReading, render, marks:()=>marks, mountMini, miniInfo:()=>({open:!!mini&&!!pipWin&&!pipWin.closed, status:miniStatus}), togglePause, toggleSound, recognize, Tracker, predictPrefix, predictSliding, importImages, setTab, attachStream, ding, predictBayes, bigRoad, derivedColorsOf, logCsv, discard:()=>discard, finalizeSet, setLog:()=>setLog, feed:(seq)=>{ const all=[]; for(let i=0;i<12;i++){ all.push(...applyReading({seq,valid:true})); if(tracker.cur===seq && !tracker.cand) break; } render(); return all; }, score:()=>score, state:()=>({tracker, region, hasSource})};
 
 function updateAge(){
   const el=$("ageInfo"); if(!el) return;
