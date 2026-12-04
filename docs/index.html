@@ -1225,7 +1225,7 @@ class Tracker{
 /* ===================================================================
  * 4. 화면/UI
  * =================================================================== */
-const APP_VERSION="2026-12-03 17:10";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
+const APP_VERSION="2026-12-04 10:00";   // 배포한 버전 표시(예전 화면이 캐시에서 열렸는지 확인용)
 const $ = id=>document.getElementById(id);
 const view=$("view"), vctx=view.getContext("2d", {willReadFrequently:true});
 const stage=$("stage"), box=$("box"), dots=$("dots"), dctx=dots.getContext("2d");
@@ -2086,18 +2086,25 @@ async function attachStream(stream){
     const loop=()=>{ if(video!==v) return; lastFrameTs=performance.now(); stalled=false; process(); if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else setTimeout(loop,100); }; loop();
   }
 }
-async function chooseScreen(){
+async function chooseScreen(fromWin){
   getAudio();
-  try{
-    const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30}}, audio:false});
-    await attachStream(stream);
-    toast("화면을 선택했어요. 이제 주황 박스를 표 위에 맞춰 주세요.");
-  }catch(e){
-    setBanner("warn","화면 선택이 취소되었거나 막혔습니다. 다시 시도하려면 '게임 화면 선택하기'를 눌러 주세요.");
+  const opts={video:{frameRate:{ideal:30,max:30}}, audio:false};
+  // 작은 창에서 눌렀다면 그 창의 클릭(사용자 동작)으로 화면 공유를 요청해야 브라우저가 허용한다. 막히면 큰 창으로 다시 시도한다.
+  const wins=[]; if(fromWin && fromWin.navigator && fromWin.navigator.mediaDevices && !fromWin.closed) wins.push(fromWin.navigator.mediaDevices); wins.push(navigator.mediaDevices);
+  let lastErr=null;
+  for(const md of wins){
+    try{
+      const stream=await md.getDisplayMedia(opts);
+      await attachStream(stream);
+      toast(wins.length>1&&md===wins[0] ? "화면을 선택했어요. 큰 화면에서 주황 박스를 표 위에 맞춰 주세요." : "화면을 선택했어요. 이제 주황 박스를 표 위에 맞춰 주세요.");
+      return;
+    }catch(e){ lastErr=e; if(/gesture|activation/i.test(String((e&&e.message)||""))) continue; break; }   // 사용자 동작이 인정되지 않은 경우만 다음 창으로 재시도(취소는 그대로 중단)
   }
+  setBanner("warn","화면 선택이 취소되었거나 막혔습니다. 다시 시도하려면 '게임 화면 선택하기'를 눌러 주세요."+(fromWin?" (작은 창에서 막히면 큰 화면의 버튼을 눌러 주세요)":""));
+  try{ miniToast("화면 선택이 취소되었거나 막혔어요. 막히면 큰 화면에서 선택해 주세요."); }catch(e){}
 }
-$("btnShare").addEventListener("click", chooseScreen);
-$("btnShare2").addEventListener("click", chooseScreen);
+$("btnShare").addEventListener("click", ()=>chooseScreen());
+$("btnShare2").addEventListener("click", ()=>chooseScreen());
 $("fileImg").addEventListener("change", e=>{
   const f=e.target.files[0]; if(!f) return;
   getAudio(); const img=new Image(); img.onload=()=>{ stopLive(); imgSrc=img; hasSource=true; paused=false; tableLock=null; tableOk=false; validStreak=invalidStreak=0; captureSurface=""; startStaticLoop(); toast("이미지로 시험 중이에요. 박스를 표 위에 맞춰 보세요."); };
@@ -2129,6 +2136,7 @@ const MINI_ICON={
   pause:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 5v14"/><path d="M16 5v14"/></svg>',
   play:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
   cam:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>',
+  screen:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   expand:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>'
 };
 const MINI_CSS=`
@@ -2139,7 +2147,9 @@ html{font-size:clamp(11px,3.3vw,15px)}
 body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(130% 70% at 50% -10%,#1c2a4d 0%,#0c1120 62%) fixed;
   font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .app{display:flex;flex-direction:column;gap:.55rem;padding:.6rem .65rem .8rem}
-.top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.top{display:flex;align-items:center;justify-content:space-between;gap:.4rem .5rem;flex-wrap:wrap}
+.pickBtn{width:auto!important;height:1.9rem!important;padding:0 .7rem!important;border-radius:.6rem!important;background:#ffb703!important;color:#1b1400!important;border:1px solid #e09500!important;font-weight:800;font-size:.8rem;white-space:nowrap}
+.pickBtn:hover{background:#ffc933!important}
 .st{display:flex;align-items:center;gap:.5rem;font-weight:650;font-size:.98rem;min-width:0}
 .st #m-st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:.62rem;height:.62rem;border-radius:50%;background:#6b7794;flex:none}
@@ -2204,8 +2214,9 @@ button.on{color:var(--gold);border-color:rgba(240,196,94,.5)}
 const MINI_HTML=`
 <div class="app">
   <header class="top">
-    <div class="st"><span class="dot idle" id="m-dot"></span><span id="m-st">대기 중</span></div>
+    <div class="st"><span class="dot idle" id="m-dot"></span><span id="m-st">대기 중</span><button id="m-pick" class="pickBtn" hidden title="게임이 열려 있는 화면(탭·창)을 선택합니다">게임 화면 선택하기</button></div>
     <div class="btns">
+      <button id="m-swap" aria-label="다른 화면 선택" title="다른 화면 선택" hidden></button>
       <button id="m-cap" aria-label="박스 캡처" title="인식 박스 캡처 저장"></button>
       <button id="m-snd" aria-label="소리 켜기/끄기"></button>
       <button id="m-pause" aria-label="일시정지/다시 시작"></button>
@@ -2241,7 +2252,8 @@ function mountMini(win){
   d.body.innerHTML=MINI_HTML;
   const g=id=>d.getElementById(id);
   const el={};
-  for(const k of ["dot","st","cap","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero","rp","rpT","rpY","rpN","sg","sgT","sgY","sgN"]) el[k]=g("m-"+k);
+  for(const k of ["dot","st","pick","swap","cap","snd","pause","exp","len","plate","next","ding","basis","cP","cB","cT","pP","pB","pT","lP","lB","sP","sB","note","score","perf","toast","hero","rp","rpT","rpY","rpN","sg","sgT","sgY","sgN"]) el[k]=g("m-"+k);
+  el.swap.innerHTML=MINI_ICON.screen; el.pick.addEventListener("click", ()=>chooseScreen(win)); el.swap.addEventListener("click", ()=>chooseScreen(win));
   el.cap.innerHTML=MINI_ICON.cam; el.cap.addEventListener("click", captureBox);
   el.sgY.addEventListener("click", ()=>segChoose("follow")); el.sgN.addEventListener("click", ()=>segChoose(segState.mode==="follow"?"stop":"ignore"));
   el.rpY.addEventListener("click", ()=>replayChoose(true)); el.rpN.addEventListener("click", ()=>replayChoose(false));
@@ -2261,6 +2273,7 @@ function renderMini(){
   E.exp.innerHTML=MINI_ICON.expand;
   const cur2 = S.standby ? "" : cur;
   E.len.textContent = S.standby ? "-" : cur.length+"판";
+  E.pick.hidden=hasSource; E.swap.hidden=!hasSource;
   E.rp.hidden=!replayAsk; if(replayAsk) E.rpT.textContent=replayAsk.text;
   E.sg.hidden=!segBox; if(segBox){ E.sgT.textContent=segBox.text; E.sgY.hidden=segBox.kind!=="ask"; E.sgN.textContent=segBox.kind==="ask"?"무시":"그만 따라가기"; }
   fillPlate(E.plate, cur2, 10, !!S.standby);
